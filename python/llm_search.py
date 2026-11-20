@@ -10,6 +10,11 @@ improvement). The held-out test episodes (EVAL_SEEDS) are used once, at the end,
 
 Needs Anthropic API credentials (ANTHROPIC_API_KEY, or an `ant auth login` profile) unless --dry-run.
 Spend is tracked from each response's token usage and the search stops before --budget-usd is passed.
+
+Interruptions: an API call that fails for a temporary reason (no network after the Mac slept, rate limit,
+server error) is retried for up to about 30 minutes. `--resume` continues a stopped search from its output
+folder: finished rounds and the spend so far are read back, and a round whose proposals were already received
+is evaluated without asking Claude again.
 """
 import argparse
 import json
@@ -146,8 +151,8 @@ c_mig = {c_mig}, c_backlog = {c_backlog}.
   its vehicle is less than one slot from the edge). Its score is in the table.
 
 ## Your answer
-Return JSON with "analysis" (a few sentences on what the results so far show and what you will try) and
-"candidates": a list of new policies, each {{"idea": one sentence, "code": the full Python source}}."""
+Return JSON with "candidates": a list of new policies, each {{"idea": one sentence, "code": the full Python
+source}}."""
 
 OBJECTIVE_TEXT = {
     "return": "the mean discounted return over a 40-slot episode (discount 0.98 per slot). Decisions have "
@@ -157,17 +162,22 @@ OBJECTIVE_TEXT = {
               "count.",
 }
 
+# No free-text reasoning field: asking for the model's reasoning in the answer is declined as
+# "reasoning_extraction". The reasoning is read from summarized thinking blocks instead.
 SCHEMA = {
     "type": "object",
     "properties": {
-        "analysis": {"type": "string"},
         "candidates": {"type": "array", "items": {
             "type": "object",
             "properties": {"idea": {"type": "string"}, "code": {"type": "string"}},
             "required": ["idea", "code"], "additionalProperties": False}},
     },
-    "required": ["analysis", "candidates"], "additionalProperties": False,
+    "required": ["candidates"], "additionalProperties": False,
 }
+
+
+class Refused(Exception):
+    pass
 
 
 # ---- evaluation (policy evaluation step) -------------------------------------------------------
@@ -242,19 +252,42 @@ class Proposer:
                 + (usage.cache_creation_input_tokens or 0) * PRICE["cache_write"]
                 + (usage.cache_read_input_tokens or 0) * PRICE["cache_read"]) / 1e6
 
-    def __call__(self, message, n_new):
-        t0 = time.time()
+    def _request(self, message):
         with self.client.beta.messages.stream(
             model=self.model, max_tokens=32000, system=self.system,
             messages=[{"role": "user", "content": message}],
+            thinking={"type": "adaptive", "display": "summarized"},
             output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": SCHEMA}},
             betas=["server-side-fallback-2026-07-01"], fallbacks="default",
         ) as stream:
-            response = stream.get_final_message()
+            return stream.get_final_message()
+
+    def _request_with_retries(self, message, waits=(30, 60, 120, 300, 600, 600)):
+        """Retry temporary failures (network gone after sleep, rate limits, overload, server errors)."""
+        a = self.anthropic
+        for attempt in range(len(waits) + 1):
+            try:
+                return self._request(message)
+            except (a.APIConnectionError, a.APITimeoutError, a.RateLimitError, a.InternalServerError) as e:
+                reason = f"{type(e).__name__}: {getattr(e, 'message', e)}"
+            except a.APIStatusError as e:
+                if e.status_code < 500 and e.status_code != 529:
+                    raise  # a bad request or an auth problem will not fix itself
+                reason = f"HTTP {e.status_code}: {e.message}"
+            if attempt == len(waits):
+                raise RuntimeError(f"giving up after {attempt + 1} attempts; last error {reason}")
+            print(f"  temporary API failure ({reason}); retrying in {waits[attempt]}s", flush=True)
+            time.sleep(waits[attempt])
+
+    def __call__(self, message, n_new):
+        t0 = time.time()
+        response = self._request_with_retries(message)
         cost = self.cost(response.usage)
         self.spent += cost
+        details = getattr(response, "stop_details", None)
         record = dict(time=time.strftime("%H:%M:%S"), seconds=round(time.time() - t0, 1), model=response.model,
                       request_id=getattr(response, "_request_id", None), stop_reason=response.stop_reason,
+                      refusal_category=getattr(details, "category", None) if details else None,
                       input_tokens=response.usage.input_tokens, output_tokens=response.usage.output_tokens,
                       cost_usd=round(cost, 4), spent_usd=round(self.spent, 4))
         if self.log_path:
@@ -263,12 +296,12 @@ class Proposer:
         print(f"  Claude: {record['seconds']}s, {record['input_tokens']} in / {record['output_tokens']} out, "
               f"${cost:.3f} (total ${self.spent:.2f}), stop: {response.stop_reason}", flush=True)
         if response.stop_reason == "refusal":
-            return "", []
+            raise Refused(f"declined ({record['refusal_category']}): {getattr(details, 'explanation', '')}")
         if response.stop_reason == "max_tokens":
             raise RuntimeError("the proposal hit max_tokens; no usable answer")
+        summary = "\n\n".join(b.thinking for b in response.content if b.type == "thinking" and b.thinking)
         text = next(b.text for b in response.content if b.type == "text")
-        data = json.loads(text)
-        return data["analysis"], data["candidates"][:n_new]
+        return summary, json.loads(text)["candidates"][:n_new]
 
 
 class DryProposer:
@@ -300,6 +333,7 @@ def main():
     p.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--workers", type=int, default=5)
     p.add_argument("--dry-run", action="store_true", help="no API calls; random proposals")
+    p.add_argument("--resume", action="store_true", help="continue a stopped search in --out")
     p.add_argument("--out", required=True)
     args = p.parse_args()
 
@@ -323,7 +357,15 @@ def main():
         proposer = Proposer(system, effort=args.effort, log_path=out / "api_calls.jsonl")
 
     rows, pool_path = [], out / "candidates.jsonl"
-    pool_path.write_text("")
+    if args.resume and pool_path.exists():
+        rows = [json.loads(line) for line in pool_path.read_text().splitlines() if line.strip()]
+        calls = out / "api_calls.jsonl"
+        if calls.exists():
+            proposer.spent = sum(json.loads(line)["cost_usd"] for line in calls.read_text().splitlines() if line.strip())
+        print(f"resuming: {len(rows)} candidates evaluated, ${proposer.spent:.2f} spent so far", flush=True)
+    else:
+        pool_path.write_text("")
+    done_ids = {x["id"] for x in rows}
 
     def add(row):
         rows.append(row)
@@ -333,22 +375,39 @@ def main():
     with ProcessPoolExecutor(args.workers) as pool:
         # Round 0: the constant-threshold rules, so the proposer sees the landscape it starts from.
         for th in (1.0, 0.0, 0.5, 1.5, 2.0):
+            cid = "rule" if th == 1.0 else f"const_{th}"
+            if cid in done_ids:
+                continue
             code = RULE_CODE if th == 1.0 else f"def policy(s):\n    return [{th} for _ in s['groups']]\n"
             res = evaluate(code, seeds, env_kw, args.grid, args.objective, pool)
-            add(dict(id="rule" if th == 1.0 else f"const_{th}", round=0, idea=f"constant threshold {th}", code=code, **res))
-            print(f"round 0  {rows[-1]['id']:10s} score {res['score']:.2f}", flush=True)
-        rule_scores = rows[0]["scores"]
+            add(dict(id=cid, round=0, idea=f"constant threshold {th}", code=code, **res))
+            print(f"round 0  {cid:10s} score {res['score']:.2f}", flush=True)
+        rule_scores = next(x for x in rows if x["id"] == "rule")["scores"]
 
         for r in range(1, args.rounds + 1):
-            if proposer.spent + WORST_CASE_CALL > args.budget_usd:
-                print(f"stopping: spent ${proposer.spent:.2f} of the ${args.budget_usd:.2f} budget")
-                break
-            message = user_message(rows, rule_scores, args.top_k, args.per_round, len(seeds), args.objective)
-            (out / f"round_{r:02d}_prompt.md").write_text(message)
-            analysis, cands = proposer(message, args.per_round)
-            (out / f"round_{r:02d}_analysis.txt").write_text(analysis)
-            print(f"round {r}: {analysis[:300]}", flush=True)
+            proposals_path = out / f"round_{r:02d}_proposals.json"
+            if proposals_path.exists():  # resuming: this round's proposals were already received
+                cands = json.loads(proposals_path.read_text())["candidates"]
+                if all(f"r{r}c{i}" in done_ids for i in range(len(cands))):
+                    continue
+            else:
+                if proposer.spent + WORST_CASE_CALL > args.budget_usd:
+                    print(f"stopping: spent ${proposer.spent:.2f} of the ${args.budget_usd:.2f} budget")
+                    break
+                message = user_message(rows, rule_scores, args.top_k, args.per_round, len(seeds), args.objective)
+                (out / f"round_{r:02d}_prompt.md").write_text(message)
+                try:
+                    summary, cands = proposer(message, args.per_round)
+                except Refused as e:
+                    # Retrying the same prompt gets the same answer, and a restart would only pay again: stop.
+                    (out / "STOPPED").write_text(f"round {r}: {e}\n")
+                    raise SystemExit(f"stopping: Claude {e}")
+                (out / f"round_{r:02d}_thinking_summary.txt").write_text(summary)
+                proposals_path.write_text(json.dumps(dict(thinking_summary=summary, candidates=cands), indent=1))
+                print(f"round {r}: {len(cands)} proposals", flush=True)
             for i, c in enumerate(cands):
+                if f"r{r}c{i}" in done_ids:
+                    continue
                 res = evaluate(c["code"], seeds, env_kw, args.grid, args.objective, pool)
                 add(dict(id=f"r{r}c{i}", round=r, idea=c["idea"], code=c["code"], **res))
                 msg = f"score {res['score']:.2f} ({res['score'] - rows[0]['score']:+.2f} vs rule)" if "score" in res else f"error: {res['error']}"
