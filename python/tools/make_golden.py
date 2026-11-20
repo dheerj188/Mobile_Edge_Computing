@@ -77,14 +77,26 @@ def td3_traces():
     for where, hybrid in (("corridor", False), ("corridor", "threshold"), ("grid", "threshold")):
         kw = {"c_mig": 0.5, **({"group_obs": True} if where == "grid" else {})}
         hist = train(0.98, 0, 12, kw, eval_every=6, warmup=200, quiet=True, grid=where == "grid", hybrid=hybrid,
-                     hidden=32, batch=32)
+                     hidden=32, batch=32, legacy_seeds=True)
         out[f"{where}_{hybrid or 'full'}"] = [h["eval_return"] for h in hist]
     return out
 
 
+PHI = "def potential(s):\n    return -2.0 * sum(s['backlog']) - 0.5 * sum(g['across'] for g in s['groups'])\n"
+
+
+def td3_llm_traces():
+    """Clean training seeds, potential-based shaping, and anchoring to a written policy (grid, threshold hybrid)."""
+    kw = {"c_mig": 0.5, "group_obs": True}
+    common = dict(eval_every=6, warmup=200, quiet=True, grid=True, hybrid="threshold", hidden=32, batch=32)
+    runs = dict(plain={}, shaping=dict(shaping=PHI), anchor=dict(anchor=RULE_CODE, bc_steps=50),
+                both=dict(shaping=PHI, anchor=RULE_CODE, bc_steps=50))
+    return {k: [h["eval_return"] for h in train(0.98, 0, 12, kw, **common, **v)] for k, v in runs.items()}
+
+
 if __name__ == "__main__":
     golden = dict(grid_trajectory=grid_trajectory(), rule_tables=rule_tables(), hybrid=hybrid_returns(),
-                  written=written_policy(), td3=td3_traces())
+                  written=written_policy(), td3=td3_traces(), td3_llm=td3_llm_traces())
     OUT.write_text(json.dumps(golden))
     print(f"wrote {OUT}")
     for k, v in golden["rule_tables"].items():

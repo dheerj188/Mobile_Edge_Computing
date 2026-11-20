@@ -6,6 +6,14 @@
     .venv/bin/python train_td3.py --hybrid --env c_mig=0.5 --out runs/td3/hyb_g98_s0  # RL migrates, a rule splits
     .venv/bin/python train_td3.py --hybrid threshold --grid --env group_obs=1 --out runs/td3/hyb_thr_s0
 
+LLM-guided variants (threshold hybrid only): `--shaping phi.py` trains on potential-based shaped rewards with
+the `potential(s)` defined in phi.py; `--anchor policy.py` starts from and stays near the `policy(s)` in
+policy.py (behaviour cloning, then a TD3+BC-style penalty with weight `--anchor-weight`).
+
+Training episodes use seeds 10,000,000 + seed x 100,000 + episode, clear of the test episodes (EVAL_SEEDS),
+the LLM searches' training (800,000+) and validation (900,000+) seeds. `--legacy-seeds` uses the old
+seed x 100,000 + episode, which runs before 2026-11-20 used; for seed 0 it overlaps EVAL_SEEDS from episode 1000.
+
 Environment settings are passed as name=value, e.g. `--env c_mig=0.5 backhaul=0.2`; tuples as
 comma-separated values, e.g. `--grid --env exit_weights=0.7,0.1,0.1,0.1`. `--grid` uses the 2D grid.
 Whatever gamma the agent is trained with, the evaluation return is discounted with 0.98.
@@ -21,10 +29,17 @@ import torch
 from mec.closed_loop import ClosedLoopEnv, Config
 from mec.grid import GridConfig, GridEnv
 from mec.hybrid import HybridEnv
+from mec.llm_policy import load_policy, thresholds, to_action
+from mec.shaping import ShapedEnv
 from mec.td3 import TD3
 
 EVAL_SEEDS = range(1000, 1020)  # held-out episodes, shared by every agent and baseline
 EVAL_GAMMA = 0.98
+TRAIN_SEED_BASE = 10_000_000
+
+
+def episode_seed(seed, ep, legacy=False):
+    return seed * 100_000 + ep if legacy else TRAIN_SEED_BASE + seed * 100_000 + ep
 
 
 def evaluate(agent, env, seeds=EVAL_SEEDS):
@@ -49,28 +64,57 @@ def make_env(env_kw, grid=False, hybrid=False):
 
 
 def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, quiet=False, grid=False, hybrid=False,
+          shaping=None, anchor=None, anchor_weight=2.5, bc_steps=1000, eval_seeds=EVAL_SEEDS, legacy_seeds=False,
           **agent_kw):
+    """shaping / anchor: Python source of `potential(s)` / `policy(s)` (threshold hybrid only)."""
     torch.set_num_threads(1)  # small networks: threads only add overhead
     env, eval_env = make_env(env_kw, grid, hybrid), make_env(env_kw, grid, hybrid)
-    agent = TD3(gamma=gamma, seed=seed, n_obs=env.observation_space.shape[0], n_act=env.action_space.shape[0],
-                n_split=env.n_split, **agent_kw)
-    history, t0, steps = [], time.perf_counter(), 0
+    if shaping or anchor:
+        assert hybrid == "threshold", "shaping and anchoring are defined for the threshold hybrid"
+    if shaping:
+        env = ShapedEnv(env, shaping, grid, gamma=EVAL_GAMMA)  # only the training env; evaluation uses the true reward
+    n_act = env.action_space.shape[0]
+    agent = TD3(gamma=gamma, seed=seed, n_obs=env.observation_space.shape[0], n_act=n_act, n_split=env.n_split,
+                anchor_weight=anchor_weight if anchor else 0.0, **agent_kw)
+    ref = load_policy(anchor) if anchor else None
+
+    def ref_action(o):
+        return to_action(thresholds(ref, o, grid, n_act))
+
+    history, t0, steps, log = [], time.perf_counter(), 0, []
     for ep in range(episodes + 1):
         if ep % eval_every == 0:
-            g, info = evaluate(agent, eval_env)
-            history.append(dict(episode=ep, steps=steps, seconds=time.perf_counter() - t0, eval_return=g, **info))
+            g, info = evaluate(agent, eval_env, eval_seeds)
+            train_stats = {}
+            if log:  # what the shaping term looked like since the last evaluation
+                tr, sh = np.array(log).T
+                train_stats = dict(train_true_reward=float(tr.mean()), train_shaping_mean=float(sh.mean()),
+                                   train_shaping_std=float(sh.std()), train_shaping_abs=float(np.abs(sh).mean()))
+                log = []
+            history.append(dict(episode=ep, steps=steps, seconds=time.perf_counter() - t0, eval_return=g, **info,
+                                **train_stats))
             if not quiet:
                 print(f"gamma={gamma} seed={seed} episode {ep:5d}  return {g:7.1f}  migrations/slot {info['migrations']:.2f}  "
                       f"remote {info['remote']:.1f}  backlog {info['backlog']:.1f}  [{history[-1]['seconds']:.0f}s]", flush=True)
         if ep == episodes:
             break
-        obs, _ = env.reset(seed=seed * 100_000 + ep)  # training episodes never collide with EVAL_SEEDS < 100_000
+        obs, _ = env.reset(seed=episode_seed(seed, ep, legacy_seeds))
         done = False
         while not done:
-            action = agent.random_action() if steps < warmup else agent.act(obs, explore=True)
-            next_obs, r, done, _, _ = env.step(action)
-            agent.store(obs, action, r, done, next_obs)
+            a_ref = ref_action(obs) if ref else None
+            if steps >= warmup:
+                action = agent.act(obs, explore=True)
+            elif ref:  # fill the buffer around the reference policy instead of at random
+                action = np.clip(a_ref + agent.rng.normal(0, 0.1, n_act), 0, 1).astype(np.float32)
+            else:
+                action = agent.random_action()
+            next_obs, r, done, _, info = env.step(action)
+            agent.store(obs, action, r, done, next_obs, anchor=a_ref)
+            if shaping:
+                log.append((info["true_reward"], info["shaping"]))
             obs, steps = next_obs, steps + 1
+            if ref and steps == warmup:
+                agent.bc_pretrain(bc_steps)
             if steps >= warmup:
                 agent.update()
     if out is not None:
@@ -78,8 +122,9 @@ def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, q
         out.mkdir(parents=True, exist_ok=True)
         torch.save(agent.actor.state_dict(), out / "actor.pt")
         with open(out / "history.json", "w") as f:
-            json.dump(dict(gamma=gamma, seed=seed, grid=grid, hybrid=hybrid, env=env_kw, agent=agent_kw, history=history),
-                      f, indent=1)
+            json.dump(dict(gamma=gamma, seed=seed, grid=grid, hybrid=hybrid, env=env_kw, agent=agent_kw,
+                           shaping=shaping, anchor=anchor, anchor_weight=anchor_weight if anchor else None,
+                           legacy_seeds=legacy_seeds, history=history), f, indent=1)
     return history
 
 
@@ -106,9 +151,16 @@ def main():
     p.add_argument("--grid", action="store_true", help="use the 2D street grid instead of the corridor")
     p.add_argument("--hybrid", nargs="?", const="fraction", default=False, choices=["fraction", "threshold"],
                    help="the agent decides migrations only (as fractions or thresholds); the triage rule splits")
+    p.add_argument("--shaping", default=None, help="file with `potential(s)`: potential-based reward shaping")
+    p.add_argument("--anchor", default=None, help="file with `policy(s)`: start from it and stay near it")
+    p.add_argument("--anchor-weight", type=float, default=2.5, help="TD3+BC alpha: larger trusts the critic more")
+    p.add_argument("--legacy-seeds", action="store_true", help="training seeds of runs before 2026-11-20")
+    p.add_argument("--eval-every", type=int, default=50, help="episodes between evaluations (for the learning curve)")
     args = p.parse_args()
+    read = lambda f: Path(f).read_text() if f else None  # noqa: E731
     train(args.gamma, args.seed, args.episodes, parse_env(args.env, args.grid), args.out, grid=args.grid,
-          hybrid=args.hybrid)
+          hybrid=args.hybrid, shaping=read(args.shaping), anchor=read(args.anchor), anchor_weight=args.anchor_weight,
+          legacy_seeds=args.legacy_seeds, eval_every=args.eval_every)
 
 
 if __name__ == "__main__":

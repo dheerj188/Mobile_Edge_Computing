@@ -38,7 +38,10 @@ class Actor(nn.Module):
 class TD3:
     def __init__(self, gamma=0.98, hidden=256, lr=3e-4, tau=0.005, batch=256, buffer=200_000, explore=0.5,
                  smooth=0.2, smooth_clip=0.5, delay=2, reward_scale=0.05, seed=0, n_obs=N_OBS, n_act=N_ACT,
-                 n_split=N_SPLIT):
+                 n_split=N_SPLIT, anchor_weight=0.0):
+        """anchor_weight > 0 keeps the actor near a reference policy, whose actions are passed to store():
+        actor loss = -lam * Q + |pi(s) - a_ref(s)|^2 with lam = anchor_weight / mean|Q|, as in TD3+BC
+        (Fujimoto and Gu, 2021). A larger anchor_weight trusts the critic more."""
         torch.manual_seed(seed)
         self.rng = np.random.default_rng(seed)
         self.n_act = n_act
@@ -51,6 +54,8 @@ class TD3:
         self.explore, self.smooth, self.smooth_clip, self.reward_scale = explore, smooth, smooth_clip, reward_scale
         # replay memory: obs, action, reward, done, next obs
         self.mem = [np.zeros((buffer, n), dtype=np.float32) for n in (n_obs, n_act, 1, 1, n_obs)]
+        self.anchor_weight = anchor_weight
+        self.anchor_mem = np.zeros((buffer, n_act), dtype=np.float32) if anchor_weight > 0 else None
         self.n_stored, self.n_updates = 0, 0
 
     @torch.no_grad()
@@ -62,11 +67,27 @@ class TD3:
         """Logits drawn from N(0, 1): used to fill the buffer before learning starts."""
         return self.actor.to_action(torch.as_tensor(self.rng.standard_normal((1, self.n_act)), dtype=torch.float32))[0].numpy()
 
-    def store(self, obs, action, reward, done, next_obs):
+    def store(self, obs, action, reward, done, next_obs, anchor=None):
         i = self.n_stored % len(self.mem[0])
         for m, x in zip(self.mem, (obs, action, reward * self.reward_scale, float(done), next_obs)):
             m[i] = x
+        if self.anchor_mem is not None:
+            self.anchor_mem[i] = anchor
         self.n_stored += 1
+
+    def bc_pretrain(self, steps=1000, lr=1e-3):
+        """Fit the actor to the reference actions in the buffer (behaviour cloning), then sync its target."""
+        opt = torch.optim.Adam(self.actor.parameters(), lr=lr)
+        n = min(self.n_stored, len(self.mem[0]))
+        for _ in range(steps):
+            idx = self.rng.integers(n, size=self.batch)
+            s, a_ref = torch.as_tensor(self.mem[0][idx]), torch.as_tensor(self.anchor_mem[idx])
+            loss = ((self.actor(s) - a_ref) ** 2).mean()
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+        self.actor_t.load_state_dict(self.actor.state_dict())
+        return float(loss)
 
     def update(self):
         idx = self.rng.integers(min(self.n_stored, len(self.mem[0])), size=self.batch)
@@ -84,7 +105,13 @@ class TD3:
         self.critic_opt.step()
         self.n_updates += 1
         if self.n_updates % self.delay == 0:
-            actor_loss = -self.critics[0](torch.cat([s, self.actor(s)], 1)).mean()
+            if self.anchor_mem is None:
+                actor_loss = -self.critics[0](torch.cat([s, self.actor(s)], 1)).mean()
+            else:
+                pi = self.actor(s)
+                q = self.critics[0](torch.cat([s, pi], 1))
+                lam = self.anchor_weight / q.abs().mean().detach().clamp(min=1e-6)
+                actor_loss = -lam * q.mean() + ((pi - torch.as_tensor(self.anchor_mem[idx])) ** 2).mean()
             self.actor_opt.zero_grad()
             actor_loss.backward()
             self.actor_opt.step()

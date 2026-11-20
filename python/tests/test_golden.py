@@ -50,7 +50,15 @@ def test_written_policy_evaluator():
 
 
 def test_td3_training_is_unchanged():
+    """With --legacy-seeds, training reproduces the runs made before the seeds were moved."""
     from tools.make_golden import td3_traces
     ours = td3_traces()
     for k, v in GOLD["td3"].items():
+        assert ours[k] == pytest.approx(v, rel=1e-9), k
+
+
+def test_td3_with_shaping_and_anchoring_is_unchanged():
+    from tools.make_golden import td3_llm_traces
+    ours = td3_llm_traces()
+    for k, v in GOLD["td3_llm"].items():
         assert ours[k] == pytest.approx(v, rel=1e-9), k

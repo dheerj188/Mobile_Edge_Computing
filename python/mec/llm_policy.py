@@ -83,7 +83,7 @@ class PolicyError(Exception):
     pass
 
 
-def check_code(code):
+def check_code(code, name="policy"):
     """Reject anything a pure decision function does not need (imports, I/O, dunder access)."""
     try:
         tree = ast.parse(code)
@@ -97,15 +97,19 @@ def check_code(code):
             raise PolicyError(f"not allowed: attribute {node.attr!r}")
         if isinstance(node, ast.Name) and (node.id.startswith("__") or node.id in FORBIDDEN_NAMES):
             raise PolicyError(f"not allowed: name {node.id!r}")
-    if not any(isinstance(n, ast.FunctionDef) and n.name == "policy" for n in tree.body):
-        raise PolicyError("the code must define a top-level function `policy(s)`")
-    return compile(tree, "<policy>", "exec")
+    if not any(isinstance(n, ast.FunctionDef) and n.name == name for n in tree.body):
+        raise PolicyError(f"the code must define a top-level function `{name}(s)`")
+    return compile(tree, f"<{name}>", "exec")
+
+
+def load_function(code, name):
+    namespace = {"__builtins__": SAFE_BUILTINS, "math": math}
+    exec(check_code(code, name), namespace)  # noqa: S102 - checked above, restricted builtins
+    return namespace[name]
 
 
 def load_policy(code):
-    namespace = {"__builtins__": SAFE_BUILTINS, "math": math}
-    exec(check_code(code), namespace)  # noqa: S102 - checked above, restricted builtins
-    return namespace["policy"]
+    return load_function(code, "policy")
 
 
 def thresholds(fn, obs, grid, n_groups):

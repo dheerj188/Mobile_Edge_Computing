@@ -95,3 +95,45 @@ def test_myopic_objective_scores_the_rules_states():
     never, d = run_episode("def policy(s):\n    return [-1.0] * 12\n", 1000, {}, True, "myopic")
     assert d["users"] == pytest.approx(run_episode(RULE_CODE, 1000, {}, True, "myopic")[1]["users"])  # same states
     assert never != score
+
+
+# ---- potential-based shaping and anchoring --------------------------------------------------------
+PHI = "def potential(s):\n    return 3.0 * s['t'] - sum(s['backlog']) + 0.7 * sum(g['within_1'] for g in s['groups'])\n"
+
+
+def test_shaped_return_is_true_return_minus_initial_potential():
+    """sum_t gamma^t (r + gamma Phi(s') - Phi(s)) = sum_t gamma^t r - Phi(s_0), with Phi(terminal) = 0."""
+    from mec.shaping import ShapedEnv
+    env = ShapedEnv(make_hybrid({}, True), PHI, True)
+    rng = np.random.default_rng(0)
+    obs, _ = env.reset(seed=5)
+    phi0 = env.potential(obs)
+    shaped = true = 0.0
+    t, done = 0, False
+    while not done:
+        obs, r, done, _, info = env.step(rng.random(12))
+        shaped += 0.98 ** t * r
+        true += 0.98 ** t * info["true_reward"]
+        t += 1
+    assert shaped == pytest.approx(true - phi0, rel=1e-12)
+    assert phi0 != 0
+
+
+def test_potential_is_clipped_and_checked():
+    from mec.shaping import ShapedEnv
+    big = ShapedEnv(make_hybrid({}, True), "def potential(s):\n    return 1e9\n", True)
+    obs, _ = big.reset(seed=1)
+    assert big.potential(obs) == 1000.0
+    with pytest.raises(PolicyError, match="non-finite"):
+        ShapedEnv(make_hybrid({}, True), "def potential(s):\n    return float('inf')\n", True).reset(seed=1)
+    with pytest.raises(PolicyError, match=r"potential\(s\)"):
+        ShapedEnv(make_hybrid({}, True), "def policy(s):\n    return 1\n", True)
+
+
+def test_anchoring_starts_at_and_stays_near_the_reference():
+    """Behaviour cloning puts the actor on the reference policy; a heavy anchor keeps it there."""
+    from train_td3 import train
+    hist = train(0.98, 0, 8, {"c_mig": 0.5, "group_obs": True}, eval_every=4, warmup=200, quiet=True, grid=True,
+                 hybrid="threshold", anchor=RULE_CODE, anchor_weight=0.01, bc_steps=400, hidden=32, batch=32)
+    # every evaluation after cloning is within a few percent of the rule (the rule scores 1267.1 on EVAL_SEEDS)
+    assert all(abs(h["eval_return"] - 1267.1) < 40 for h in hist[1:])
