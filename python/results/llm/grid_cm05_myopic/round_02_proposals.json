@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm working out the reward for a single time slot: migrating costs 0.5 plus the utility lost in that slot, while freeing up compute helps other vehicles in the same slot. Comparing theta values, -1 comes out best and 0 is nearly the same, with only a 0.06 gap between them. Vehicles whose time-to-exit falls in [-1, 0) migrate at theta 0 but not at -1, and under -1 the vehicles with time-to-exit below -1 are what I'm still looking at.\n\nI'm now asking whether vehicles with time-to-exit below -1 could avoid migration altogether, but they're clipped to -1 and always migrate, so -1 is the floor. Theta 0 might only help by freeing compute when the edge server is overloaded, and that effect looks marginal. I'm weighing a few variants next, like setting one service to 0 and the rest to -1, or conditioning the threshold on backlog.\n\nI'm now listing a few candidate theta policies to test: keeping -1 but switching service 3 to 0 when backlog or heavy load appears, using 0 for everyone once the edge server is very crowded, flipping service 1 to 0 to see if it changes anything, and making theta scale continuously with per-service backlog. Since the results all sit within noise, these are mainly checks rather than expected wins.\n\n",
+ "candidates": [
+  {
+   "idea": "Keep the floor threshold -1 everywhere, except for service 3 when A is clearly overloaded (backlog queued or at least 36 vehicles under A). Only then does freeing the heavy, probably-failing remote instance pay back c_mig within the same slot.",
+   "code": "def policy(s):\n    n_a = sum(sum(r) for r in s['vehicles_A_rsu'])\n    overloaded = sum(s['backlog']) > 0 or n_a >= 36\n    out = []\n    for g in s['groups']:\n        # Heavy service 3 hogs A's compute; migrate it once across only when A is short of compute.\n        if g['service'] == 3 and overloaded:\n            out.append(0.0)\n        else:\n            # Otherwise use the floor: migrations cost c_mig plus a lost slot now.\n            out.append(-1.0)\n    return out"
+  },
+  {
+   "idea": "Mirror test of r1c2: let light service 1 migrate once across (theta 0) and keep services 2 and 3 at the floor (-1). This checks whether r1c2's small loss came from the heavy services or from service 1.",
+   "code": "def policy(s):\n    out = []\n    for g in s['groups']:\n        # Service 1 migrates as soon as it is across; heavier services stay at the minimum threshold.\n        out.append(0.0 if g['service'] == 1 else -1.0)\n    return out"
+  },
+  {
+   "idea": "Raise the threshold continuously with A's backlog of the group's own service, from -1 with no queue up to 0 at 5 or more queued tasks. Remote instances are moved only in proportion to how much their service is congesting A.",
+   "code": "def policy(s):\n    out = []\n    for g in s['groups']:\n        q = s['backlog'][g['service'] - 1]\n        # No queue -> floor -1; growing queue -> move toward 0 to free A's compute.\n        out.append(-1.0 + min(q, 5.0) / 5.0)\n    return out"
+  },
+  {
+   "idea": "Set theta per group by how many of its instances are already across. When a group has 3 or more remote instances crowding A's compute, migrate them at theta 0; otherwise stay at the floor -1. This tests whether congestion inside a single group matters more than A's total load.",
+   "code": "def policy(s):\n    out = []\n    for g in s['groups']:\n        # Many remote users of the same group waste A's compute and likely miss the deadline.\n        out.append(0.0 if g['across'] >= 3 else -1.0)\n    return out"
+  }
+ ]
+}

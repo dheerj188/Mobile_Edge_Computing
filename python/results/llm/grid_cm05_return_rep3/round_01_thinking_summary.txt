@@ -1,0 +1,10 @@
+I'm weighing four policies, starting with how the threshold of 1.0 performs best, while lower thresholds build up a backlog on A and higher ones trigger more forced migrations and a rise in remote vehicles per slot.
+
+I'm sketching a few more policy options: raising the threshold when A is congested and lowering it when the neighbour has little free compute, or tuning it per service so the heavier service 3 migrates earlier. I'm also considering a backlog-based adjustment and a direction-based threshold tied to free compute, and noting that candidates already across are migrated regardless of theta.
+
+I'm settling on a rule where the threshold drops to -1 in the final slot, since migrating then gains nothing later and only costs 0.5 plus a lost slot of utility. Then I'm sketching a second option where the threshold rises with total backlog, up to about 0.3 above 1.0 once the backlog reaches 5.
+
+I'm now trying a backlog-driven rule where the threshold rises by 0.3 once total backlog passes 2, and a neighbour-capacity rule that drops it by 0.4 when the neighbour's free compute falls below 30. I'm also weighing a fourth option that scales the threshold with neighbour free compute, though I'm not yet sure of the exact scaling.
+
+I'm settling on how the neighbour-capacity option should work, keeping it separate from the A-congestion rule so it only reacts to the neighbour's free compute. I'm also checking whether the second option's scaling would overlap with the first, and I'm leaning toward keeping them distinct.
+

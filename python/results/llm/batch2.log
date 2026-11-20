@@ -1,0 +1,12 @@
+=== runs/llm/grid_cm05_return_rep2  (16:47)
+best: r7c2 (New idea: when a neighbour is nearly full (free < 12) and A is not over target, keep just-crossed service-1 and service-2 instances on A (theta -0.3) instead of squeezing them into the crowded neighbour, where they would get little compute; service 3 still moves since it fails the delay limit over a hop.)
+test return 1285.3 vs rule 1267.1: +18.1 [+11.9, +24.5], wins 95% of episodes; spent $0.95
+=== runs/llm/grid_cm05_return_rep3 already finished, skipping
+=== runs/llm/grid_cm05_myopic  (16:51)
+best: r8c2 (Hotspot-cell probe: when the fullest RSU of A carries 13 or more vehicles, use theta 1 for service-3 groups that have candidates within one slot of the edge, so heavy users leaving soon stop competing for that saturated cell; otherwise stay at the floor -1.)
+test return 1055.2 vs rule 1267.1: -212.0 [-240.4, -185.9], wins 0% of episodes; spent $0.52
+=== runs/llm/corridor_cm05_return  (16:54)
+best: r5c0 (Push r4c3 further along both congestion axes: a steeper vehicle-count response (0.12 per extra vehicle under A) and per-service backlog response (0.2 per queued task) around a slightly lower base (0.25), with a wider clip, to see whether the trend of gains continues.)
+test return 1188.9 vs rule 1139.3: +49.6 [+42.9, +56.4], wins 100% of episodes; spent $0.87
+=== runs/llm/corridor_cm05_myopic already finished, skipping
+=== batch done (16:58)

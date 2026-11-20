@@ -1,0 +1,10 @@
+I need four distinct policies, so I'm weighing a few options against each other. One is to refine the per-instance room idea by combining it with demand-weighted load, which feels like a small change. Another is to use group counts, so that migrations aren't all piled into the same slot, possibly using the within_1_to_2 information. I'm also considering service-specific weighting, where a heavy group's threshold rises when a particular service is already loaded.
+
+I'm working through the remaining candidate ideas now, mostly weighing whether a lower threshold for neighbours with very little free capacity might help, and whether time-dependence or per-service backlog are worth considering. I'll settle on four distinct policies before writing them out.
+
+I'm weighing a softer neighbour-room curve with a wider clip range, so that nearly full neighbours get fewer migrations. Another option is to make the threshold scale with each service's load, so heavier services offload more when group A is congested, and I'm considering whether a sqrt-based saturation with within_2 sharers and an end-of-episode taper could serve as the fourth policy.
+
+I'm now considering a fourth policy that measures load by what will still remain on A after this slot's default migrations, since that is the load that matters for the current decision, and I'm working out a rough baseline for how many instances that leaves.
+
+I'm looking at the leftover remainder of the load idea: subtracting the instances that will leave via cross and within-1 migrations from what's on A, then using a baseline of about 25. Writing that code now...
+

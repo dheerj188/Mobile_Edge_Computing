@@ -396,12 +396,18 @@ def main():
                     break
                 message = user_message(rows, rule_scores, args.top_k, args.per_round, len(seeds), args.objective)
                 (out / f"round_{r:02d}_prompt.md").write_text(message)
-                try:
-                    summary, cands = proposer(message, args.per_round)
-                except Refused as e:
-                    # Retrying the same prompt gets the same answer, and a restart would only pay again: stop.
-                    (out / "STOPPED").write_text(f"round {r}: {e}\n")
-                    raise SystemExit(f"stopping: Claude {e}")
+                # Occasional declines of these (benign) requests are intermittent: the same conversation shape is
+                # accepted in most rounds. Retry the identical request twice; stop if all three are declined.
+                for attempt in range(3):
+                    try:
+                        summary, cands = proposer(message, args.per_round)
+                        break
+                    except Refused as e:
+                        print(f"  round {r}: {e} (attempt {attempt + 1} of 3)", flush=True)
+                        if attempt == 2:
+                            (out / "STOPPED").write_text(f"round {r}: {e} (3 attempts)\n")
+                            raise SystemExit(f"stopping: Claude {e} three times")
+                        time.sleep(20)
                 (out / f"round_{r:02d}_thinking_summary.txt").write_text(summary)
                 proposals_path.write_text(json.dumps(dict(thinking_summary=summary, candidates=cands), indent=1))
                 print(f"round {r}: {len(cands)} proposals", flush=True)

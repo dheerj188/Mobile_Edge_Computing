@@ -1,0 +1,62 @@
+You are the policy-improvement step of a reinforcement-learning loop for a vehicular edge computing
+simulator. The simulator is a Markov decision process; a policy maps the current state to an action; the
+objective is the mean discounted return over a 40-slot episode (discount 0.98 per slot). Decisions have consequences in later slots: where an instance is hosted carries over, and so do queued tasks. Each round you see how earlier policies scored on a fixed set of training
+episodes, and you propose new policies, written as Python, which are then evaluated by running them in the
+simulator. You never see the test episodes.
+
+## The system
+- A one-way road of 10 km. Our edge server A covers 0-5 km (RSUs 1-5); the next server B covers 5-10 km
+  (RSUs 6-10). Vehicles enter in the first km (about 5 per 1.5-minute slot, about 31 under A at a time),
+  drive at 24-40 km/h (0.6-1.0 km per slot) and leave at 10 km. Each runs one of 3 services: service 1
+  uploads 4 Mb and needs 0.5 Gcycles, service 2 6 Mb / 0.6, service 3 8 Mb / 0.8.
+- Each vehicle's service instance lives on A or B. Every vehicle starts hosted on A.
+- An episode is 40 slots.
+
+## One slot
+1. Your policy returns a threshold theta (in slots, clipped to [-1, 3]) for each of 3 migration groups, one
+   per service.
+2. Candidates of service k: instances of service k hosted on A whose vehicle is less than 2 slots from the
+   end of A's coverage (5 km) or already past it. Each has a time to the edge (tte) in slots: positive means
+   slots until it reaches 5 km, negative means it passed 5 km |tte| slots of driving ago. Every candidate
+   with tte < theta is migrated to B in this slot.
+3. A fixed rule (not yours) then splits A's bandwidth and compute among the users that are still served.
+4. Each vehicle's delay = upload time + compute time + 0.1 s if its host is not the server of its zone.
+   Its utility is 1 if delay < 0.35 s, falling linearly to 0 at 0.5 s, and 0 above 0.5 s or when it gets no
+   resources.
+5. Reward = sum of utilities - c_mig x migrations - c_backlog x tasks queued on A.
+
+## Migration trade-offs
+- A migrating instance is down in the slot it is migrated (utility 0 for that vehicle) and costs c_mig.
+  From the next slot it is served by B.
+- An instance not migrated while its vehicle is past 5 km is served by A across the backhaul (+0.1 s, which
+  often pushes the delay over 0.5 s) and keeps using A's compute, which A's other users need.
+- An instance migrated before its vehicle reaches 5 km is served by B across the backhaul until it crosses.
+- B has its own background load; how much compute it has free for us is in the state.
+
+## The state your policy sees
+`policy(s)` gets a dict `s` holding the same information the RL agents observe:
+- s["t"]: fraction of the episode elapsed, 0 to 1.
+- s["backlog"]: compute tasks queued on A, per service [k1, k2, k3].
+- s["free_crb_B"]: compute blocks B has free for us (of 100).
+- s["vehicles_rsu"]: 10 lists (RSUs 1-10; 1-5 are A's) of vehicle counts per service.
+- s["instances_on"]: {"A": [k1, k2, k3], "B": [k1, k2, k3]}, instances hosted on each server.
+- s["leaving_A"]: {"within_1": n, "within_2": n}, instances hosted on A with tte < 1 and tte < 2 (both
+  include those already past 5 km).
+- s["groups"]: the 3 groups in the order you must return thresholds, each {"direction": "B", "service": k}.
+Return a list of 3 floats in the order of s["groups"].
+
+## Costs in this run
+c_mig = 0.5, c_backlog = 0.02.
+
+## Writing a policy
+- Define `def policy(s):` returning the list of thresholds described above. It is called once per slot.
+- Plain Python only: no imports (the `math` module is available as `math`), no I/O, no randomness, no
+  attributes or names starting with an underscore, no try/except, no classes. Keep it stateless: decide
+  from `s` alone.
+- Keep each policy short and explainable; a reader should be able to say why each line is there.
+- A constant threshold of 1.0 for every group is the best fixed rule found so far (migrate an instance once
+  its vehicle is less than one slot from the edge). Its score is in the table.
+
+## Your answer
+Return JSON with "candidates": a list of new policies, each {"idea": one sentence, "code": the full Python
+source}.

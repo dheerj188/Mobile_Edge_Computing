@@ -1,0 +1,28 @@
+resuming: 21 candidates evaluated, $0.39 spent so far
+  Claude: 52.7s, 7549 in / 5781 out, $0.146 (total $0.54), stop: end_turn
+round 5: 4 proposals
+round 5  r5c0  score 1279.31 (+25.03 vs rule)  | Refine r4c0 by combining its free-compute tilt with r4c3's graded target (each queued task
+round 5  r5c1  score 1278.98 (+24.69 vs rule)  | r4c0's capacity-targeted base, but the per-direction tilt uses the neighbour's free comput
+round 5  r5c2  score 1279.65 (+25.36 vs rule)  | New idea: when A clearly has spare capacity and no queue, keep just-crossed light service-
+round 5  r5c3  score 1278.44 (+24.15 vs rule)  | Two-slot lookahead: if A's load two slots ahead (after the within-1 candidates leave anywa
+  Claude: 36.5s, 8376 in / 3998 out, $0.113 (total $0.65), stop: end_turn
+round 6: 4 proposals
+round 6  r6c0  score 1279.74 (+25.45 vs rule)  | Merge the two best refinements: r5c0's graded target (each queued task lowers it) and 0.3 
+round 6  r6c1  score 1269.58 (+15.29 vs rule)  | Parameter probe on r4c0: raise the capacity target from 30 to 33 instances (29 when queuin
+round 6  r6c2  score 1279.71 (+25.43 vs rule)  | Extend the remote-hold idea by depth of spare capacity: when A is far under target with no
+round 6  r6c3  score 1279.35 (+25.06 vs rule)  | Service-graded waiting under slack: when A is under target, light service-1 waits longest 
+  Claude: 39.8s, 9029 in / 4470 out, $0.126 (total $0.78), stop: end_turn
+round 7: 4 proposals
+round 7  r7c0  score 1273.08 (+18.80 vs rule)  | Parameter probe on r6c0 in the opposite direction from r6c1: lower the capacity target fro
+round 7  r7c1  score 1278.06 (+23.77 vs rule)  | r6c0 with a longer end-game: a migration costs a lost slot plus c_mig and needs about two 
+round 7  r7c2  score 1280.31 (+26.03 vs rule)  | New idea: when a neighbour is nearly full (free < 12) and A is not over target, keep just-
+round 7  r7c3  score 1280.31 (+26.03 vs rule)  | Probe the strength of the remote-hold rule: hold just-crossed service-1 instances on A lon
+  Claude: 60.1s, 9728 in / 6673 out, $0.172 (total $0.95), stop: end_turn
+round 8: 4 proposals
+round 8  r8c0  score 1279.02 (+24.73 vs rule)  | r7c2 plus shedding by service when A is over target: heavy service-3 instances move slight
+round 8  r8c1  score 1279.34 (+25.05 vs rule)  | r6c0 with two refinements: queued tasks lower the target in proportion to their compute (G
+round 8  r8c2  score 1278.04 (+23.76 vs rule)  | Tilt-consistent capacity targeting: within-1 candidates heading to congested neighbours (f
+round 8  r8c3  score 1279.17 (+24.89 vs rule)  | New radio-aware idea: when A's busiest RSU is crowded (11 or more vehicles), uploads are s
+
+best: r7c2 (New idea: when a neighbour is nearly full (free < 12) and A is not over target, keep just-crossed service-1 and service-2 instances on A (theta -0.3) instead of squeezing them into the crowded neighbour, where they would get little compute; service 3 still moves since it fails the delay limit over a hop.)
+test return 1285.3 vs rule 1267.1: +18.1 [+11.9, +24.5], wins 95% of episodes; spent $0.95

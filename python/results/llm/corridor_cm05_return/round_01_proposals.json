@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm weighing four policy ideas, starting with the observations: a threshold of 0.5 does best, while 0.0 builds more backlog. The near-zero remote counts look odd, so I'm wondering whether the time-to-edge values get rounded to slot boundaries.\n\nI'm settling on four candidate policies: a constant tweak around 0.25 or 0.75, a backlog-adaptive threshold, a per-service threshold that migrates the heavy service earlier, and a load-based rule that ties the threshold to how many vehicles sit under A.\n\nI'm working out how the threshold should scale with the total backlog, raising it as backlog builds so more work moves to B, and checking whether an average of about 0.52 holds up. Then I'm considering a simpler rule that keeps the threshold at 0.5 when B has enough free capacity and drops it to 0.1 when it doesn't.\n\n",
+ "candidates": [
+  {
+   "idea": "Refine the best constant by setting the threshold per service: the heavy service 3 (8 Mb, 0.8 Gc) burdens A most, so it migrates earlier, while the light service 1 stays on A longer.",
+   "code": "def policy(s):\n    # per-service thresholds centred on the best constant 0.5\n    by_service = {1: 0.25, 2: 0.5, 3: 0.75}\n    return [by_service.get(g['service'], 0.5) for g in s['groups']]"
+  },
+  {
+   "idea": "Backlog-adaptive threshold: stay near 0.25 when A's queue is empty and move toward 1.0 as A's backlog grows, since early migration relieves A.",
+   "code": "def policy(s):\n    # total tasks queued on A (about 2.7 on average under theta 0.5)\n    b = sum(s['backlog'])\n    # theta rises with congestion on A, clipped to the useful range [0.25, 1.0]\n    theta = min(1.0, max(0.25, 0.25 + 0.1 * b))\n    return [theta for _ in s['groups']]"
+  },
+  {
+   "idea": "A-load-adaptive threshold: when more vehicles than usual (about 31) are under A, migrate earlier to free A's bandwidth and compute; when fewer, keep instances on A longer.",
+   "code": "def policy(s):\n    # vehicles currently in A's zone (RSUs 1-5)\n    n_a = sum(sum(r) for r in s['vehicles_rsu'][:5])\n    # 0.5 at typical load, plus 0.05 per extra vehicle, clipped to [0, 1]\n    theta = min(1.0, max(0.0, 0.5 + 0.05 * (n_a - 31)))\n    return [theta for _ in s['groups']]"
+  },
+  {
+   "idea": "B-capacity-aware threshold: use 0.5 normally, but drop to 0.1 when B has little free compute, so instances reach a congested B as late as possible.",
+   "code": "def policy(s):\n    # if B is congested, wait until the vehicle is essentially at the edge\n    theta = 0.5 if s['free_crb_B'] >= 40 else 0.1\n    return [theta for _ in s['groups']]"
+  }
+ ]
+}

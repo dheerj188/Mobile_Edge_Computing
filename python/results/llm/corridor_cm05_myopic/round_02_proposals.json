@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm working out four policy proposals from the observations: the rule migrates candidates with time-to-event in [0,1), never migrating scores about 4.66, and a congested case gains only a negligible +0.04. I'm weighing that a migration costs 0.5 plus lost utility in one slot, but frees resources for others, and I'm considering that candidates probably all have nonnegative time-to-event since the rule is in effect.\n\nI'm considering which of the candidate shedding rules to try for service 3 and service 2, weighing the congestion thresholds against the 0.222 violation rate. I'm also setting aside B's free compute, since the migrating instance is down for this slot anyway.\n\n",
+ "candidates": [
+  {
+   "idea": "Shed service 3 harder only under stronger congestion: near-edge heavy users (theta 1.0) are migrated when A hosts more than 36 instances or has more than 6 queued tasks, since freeing 8 Mb / 0.8 Gcycles helps several marginal users in this slot; otherwise never migrate.",
+   "code": "def policy(s):\n    on_a = sum(s['instances_on']['A'])\n    backlog = sum(s['backlog'])\n    # Strong congestion: shedding a heavy user can pull several others under 0.35-0.5 s.\n    heavy = on_a > 36 or backlog > 6\n    out = []\n    for g in s['groups']:\n        if g['service'] == 3 and heavy:\n            out.append(1.0)\n        else:\n            out.append(-1.0)  # migration costs c_mig plus the user's utility this slot\n    return out\n"
+  },
+  {
+   "idea": "Make service 3's threshold a continuous function of A's load (instances hosted beyond 32 push it from -1 up to 2), so heavy near-edge users are shed in proportion to congestion while light services are never migrated.",
+   "code": "def policy(s):\n    on_a = sum(s['instances_on']['A'])\n    backlog = sum(s['backlog'])\n    # Load excess above a typical 31-32 instances, plus queued work as extra pressure.\n    excess = (on_a - 32) / 3.0 + backlog / 6.0\n    th3 = max(-1.0, min(2.0, -1.0 + excess))\n    out = []\n    for g in s['groups']:\n        out.append(th3 if g['service'] == 3 else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Shed per service using that service's own backlog: a service whose queue on A is building (backlog[k] >= 2) gets near-edge migrations (theta 0.5 for service 3, 0.0 for service 2), relieving the bottleneck it causes; service 1 is never migrated because its small load cannot repay c_mig plus a lost slot.",
+   "code": "def policy(s):\n    out = []\n    for g in s['groups']:\n        k = g['service']\n        q = s['backlog'][k - 1]\n        if k == 3 and q >= 2:\n            out.append(0.5)   # heavy users queued: shed those about to leave\n        elif k == 2 and q >= 3:\n            out.append(0.0)   # medium users only when their queue is clearly building\n        else:\n            out.append(-1.0)\n    return out\n"
+  },
+  {
+   "idea": "Use the actual number of vehicles under A's RSUs as the congestion signal: when more than 34 vehicles share A's bandwidth, shed service 3 near-edge users (theta 0.5) and, above 38, also service 2; otherwise keep everyone on A.",
+   "code": "def policy(s):\n    # Users competing for A's bandwidth/compute this slot (RSUs 1-5).\n    users_a = sum(sum(r) for r in s['vehicles_rsu'][:5])\n    out = []\n    for g in s['groups']:\n        k = g['service']\n        if k == 3 and users_a > 34:\n            out.append(0.5)\n        elif k == 2 and users_a > 38:\n            out.append(0.5)\n        else:\n            out.append(-1.0)\n    return out\n"
+  }
+ ]
+}

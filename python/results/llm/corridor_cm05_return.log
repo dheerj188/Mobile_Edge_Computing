@@ -1,0 +1,34 @@
+resuming: 17 candidates evaluated, $0.25 spent so far
+  Claude: 54.7s, 5479 in / 5221 out, $0.126 (total $0.37), stop: end_turn
+round 4: 4 proposals
+round 4  r4c0  score 1181.40 (+55.11 vs rule)  | r3c2 plus B-awareness: an early migration only moves the vehicle onto B one slot sooner, s
+round 4  r4c1  score 1181.23 (+54.94 vs rule)  | r3c2 with a two-step ending: in the second-to-last slot use theta 0, so near-edge vehicles
+round 4  r4c2  score 1179.44 (+53.15 vs rule)  | Per-service crowding: on top of the shared load response, each service's threshold rises w
+round 4  r4c3  score 1182.47 (+56.18 vs rule)  | Stronger version of r3c2: a steeper response to A's vehicle count (0.1 per extra vehicle) 
+  Claude: 30.9s, 6187 in / 3107 out, $0.087 (total $0.46), stop: end_turn
+round 5: 4 proposals
+round 5  r5c0  score 1183.42 (+57.13 vs rule)  | Push r4c3 further along both congestion axes: a steeper vehicle-count response (0.12 per e
+round 5  r5c1  score 1179.62 (+53.33 vs rule)  | r4c3 with a continuous B-headroom term: migrate a little earlier when B has plenty of free
+round 5  r5c2  score 1175.92 (+49.63 vs rule)  | Asymmetric load response: keep instances on A late (theta 0.15) while A is at or below nor
+round 5  r5c3  score 1179.67 (+53.38 vs rule)  | Look-ahead load: besides A's current vehicle count, use the predicted count for next slot 
+  Claude: 31.1s, 6820 in / 3113 out, $0.090 (total $0.55), stop: end_turn
+round 6: 4 proposals
+round 6  r6c0  score 1182.19 (+55.90 vs rule)  | Continue the trend of r3c2, r4c3 and r5c0, which each scored higher with stronger congesti
+round 6  r6c1  score 1181.24 (+54.95 vs rule)  | r5c0 plus a shared compute-pressure term: A's compute is shared across services, so total 
+round 6  r6c2  score 1183.28 (+56.99 vs rule)  | r5c0 with service offsets opposite to r1c0 and r3c3 (both of which ranked below their base
+round 6  r6c3  score 1179.30 (+53.01 vs rule)  | Add a wave signal to r5c0: when more A-hosted instances than usual (about 5) are within on
+  Claude: 87.8s, 7496 in / 8289 out, $0.196 (total $0.75), stop: end_turn
+round 7: 4 proposals
+round 7  r7c0  score 1182.35 (+56.06 vs rule)  | r6c0's steeper congestion response (0.15 per extra vehicle, 0.25 per queued task of the se
+round 7  r7c1  score 1181.48 (+55.19 vs rule)  | Smooth saturating response: theta = 0.5 + 0.5*tanh(congestion), matched to r5c0 near norma
+round 7  r7c2  score 1182.14 (+55.85 vs rule)  | Theta sets the fraction of this slot's crossing cohort that migrates now, so a given load 
+round 7  r7c3  score 1183.33 (+57.04 vs rule)  | Service-dependent load slope: when A is crowded, heavy service-3 instances free the most b
+  Claude: 47.7s, 8255 in / 4683 out, $0.127 (total $0.87), stop: end_turn
+round 8: 4 proposals
+round 8  r8c0  score 1183.16 (+56.87 vs rule)  | Combine the three near-tied leaders: r5c0's per-service backlog response, r7c3's service-d
+round 8  r8c1  score 1180.41 (+54.12 vs rule)  | Test the centring of r5c0, whose base has only moved from 0.3 to 0.25: keep its slopes but
+round 8  r8c2  score 1177.64 (+51.35 vs rule)  | Measure load by who benefits from an early migration: the upload demand (4/6/8 Mb) of vehi
+round 8  r8c3  score 1182.01 (+55.72 vs rule)  | Migrating now instead of next slot trades this slot's service on A for the next slot's ser
+
+best: r5c0 (Push r4c3 further along both congestion axes: a steeper vehicle-count response (0.12 per extra vehicle under A) and per-service backlog response (0.2 per queued task) around a slightly lower base (0.25), with a wider clip, to see whether the trend of gains continues.)
+test return 1188.9 vs rule 1139.3: +49.6 [+42.9, +56.4], wins 100% of episodes; spent $0.87

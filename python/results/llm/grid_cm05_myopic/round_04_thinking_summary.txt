@@ -1,0 +1,10 @@
+I'm settling on four policies, since every observed state scores around 49.15 and the floor at -1 looks best. Migrations cost 0.5 plus downtime, and the rule rarely leaves states where the across-vehicle gap drops below -1, so the threshold choice between -1 and 0 hardly changes anything. The clip at [-1,3] means nothing lower than -1 is reachable, so I'm weighing the four candidates around that floor.
+
+Ruling out migration as a way to beat the -1 floor, since the costs seem to dominate. Vehicles with tte under 1 that just entered range are the only ones I'd avoid moving at -1, which is fine.
+
+I'm weighing whether a higher threshold of 0.5 helps when the inside-A crowd is very heavy, and also whether moving in-range vehicles under high load ever pays off. The candidate list is getting repetitive, so I'm trying to find one that actually separates from the baseline.
+
+I'm weighing a few concrete tests next: one that gives service 3 the maximum threshold when its backlog is at least 3, to see whether freeing A's compute pays off under queuing. I'm also considering a graded threshold that rises with A's load beyond about 36 vehicles, capped at a modest value, so the effect scales smoothly instead of switching on abruptly.
+
+I'm going to sketch the last options as concrete tests: a graded threshold for service 3 that rises with A's load past about 36 vehicles, and a per-service estimate that migrates across instances only when the remote users' share of A's compute would leave them failing in groups of four or more.
+

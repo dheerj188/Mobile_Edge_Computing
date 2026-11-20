@@ -1,0 +1,30 @@
+I'm weighing four policies against a set of results where the top candidates are all within noise. The remote-hold variants barely moved the score, and the target of 30 looks best, since 28 and 33 did worse. Most of the gain seems to come from capacity targeting, so I'm looking for new ideas built around that, such as shedding by group and service weight.
+
+I'm going through the forced-migration mechanics: vehicles that turn near a zone boundary cause most of the forced moves, and the zone layout means those mostly come from migrating before a crossing. Since a zero threshold starved the backlog, I'm leaning back toward capacity targeting as the better lever.
+
+I'm refining the forced-migration idea: the across-vehicle candidates are always migrated when theta is positive, so they don't need special handling. I'm considering a smoother excess-based interpolation for the base, and wondering whether the within-one-slot departures should be subtracted from this slot's load, since they still consume compute while on A.
+
+I'm considering a per-service tweak where heavier service-3 tasks get a higher threshold than service-1 tasks, since service 3 can't be served remotely anyway. I'm also thinking about adjusting each direction's share based on how many vehicles within one slot are heading that way.
+
+I'm weighing a graded tilt on the free-compute term, where theta moves more when free is low or high, and checking whether that beats the current fixed shifts. I'm also planning to test a target of 31 alongside it.
+
+I'm working through a graded version of the shedding base: starting at 0.5 rather than 0.4 for small positive excess, with a smoother ramp, and I'm considering a service-ordered approach where excess shedding targets the heavier groups first.
+
+I'm considering a service-ordered tweak where heavier service-3 groups get a higher threshold and service-1 groups a lower one when over target. I'm also thinking about scaling the backlog adjustment by the Gcycles of queued tasks, and about making the shedding depend on each neighbour's free compute per instance.
+
+I'm now considering whether the remaining-horizon idea is worth pursuing: raising the target toward the end of the episode, since shedding pays off less there. An earlier attempt that capped theta in the final slots did slightly worse, so I'm wary of it.
+
+I'm sketching three variants to try: the first adds a service-ordered shift when over target, the second uses a Gcycle-weighted backlog target with a graded under-target base, and the third applies the free-compute tilt only above zero excess with a stronger bonus when there's room.
+
+I'm now weighing a capacity-targeting tweak that discounts directions with low free compute, so the base ramps faster to make up for the tilt. I'm also considering whether vehicles in A's zone that are hosted on neighbours should count toward A's bandwidth load, since that's the open question I'm turning over.
+
+I'm now wondering whether vehicles under A but hosted on neighbours load A's bandwidth, and whether shedding by group, with service 3 already always migrating when theta is non-negative, could be a cleaner idea: covering excess by picking the within-one-to-two candidates from particular groups first.
+
+I'm sketching a radio-aware variant: when A's busiest RSU carries many vehicles, uploads slow enough that remote-hosted users are likely to miss their deadline, so I'd migrate across instances sooner and shed earlier. When the RSUs are lightly loaded, service 1 and 2 could keep holding remotely.
+
+I'm now sketching a per-service variant: a shift of plus or minus 0.15 depending on service tier when over target, combined with the tilt. I'm also considering a weighted backlog target and a graded under-target base. Next I'm turning to a variant that accounts for the tilt in the effective capacity count.
+
+I'm folding the per-direction free-compute check into the within-one-slot count, halving it for directions with free compute under 20, so the base ramp reflects how much shedding the tilt will actually allow. I'm also sketching a radio-aware variant: when the busiest RSU is heavily loaded, I'd tighten the target and drop remote holds, and when it's light, I'd let services 1 and 2 keep holding remotely.
+
+I'm settling on a radio-aware variant: when the busiest RSU carries more than about 11 vehicles, I'd tighten the target and drop remote holds, and otherwise let services 1 and 2 keep holding remotely. I'm still deciding what counts as busy, and I'm leaning toward a fixed cutoff rather than a ratio to the mean.
+

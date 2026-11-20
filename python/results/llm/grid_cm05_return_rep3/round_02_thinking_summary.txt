@@ -1,0 +1,10 @@
+I'm settling on four policies and weighing the two strongest results: free-capacity scaling at +7.5 (±3.8) and backlog-based scaling at +6.5 (±1.2), which I'll try combining. The service-specific variant that moved light work later and heavy work earlier did worse, so I'm wondering whether the reverse, delaying heavy service 3, could help, though the remote-increase result complicates that.
+
+I'm weighing whether to flip the service-specific direction and delay the heavy service 3 instead, though the remote-increase result makes that uncertain. I'm also considering tapering migration thresholds near the end of the episode, since late migrations gain little, and I'm sketching a candidate that combines the free-capacity and backlog rules with a clipped threshold and a final-slot cutoff.
+
+I'm considering a variant that lowers the threshold only for service 1, since its light uploads can tolerate one hop, while keeping others at 1.0 and guarding against extra backlog. I'm also thinking about using the free capacity per hosted instance on neighbouring devices as a signal.
+
+I'm drafting the four candidate policies now: a blend of the free-capacity and backlog rules, a steeper free-capacity version with a taper in the penultimate slot, a variant lowering service 1's threshold when backlog is low, and a per-neighbour design using free capacity per hosted instance.
+
+I'm sketching a fourth policy that scales the migration threshold with how many vehicles sit on the A RSU, adding a backlog bump and half the free-capacity effect, then checking the timing cutoffs for the final two slots.
+

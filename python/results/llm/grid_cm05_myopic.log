@@ -1,0 +1,52 @@
+resuming: 5 candidates evaluated, $0.02 spent so far
+  Claude: 17.0s, 3197 in / 1503 out, $0.043 (total $0.06), stop: end_turn
+round 1: 4 proposals
+round 1  r1c0  score 49.15 (+4.20 vs rule)  | Never migrate vehicles that are still inside A, and only migrate across-vehicles that cros
+round 1  r1c1  score 49.15 (+4.20 vs rule)  | Halfway between 0 and -1: migrate across-vehicles only once they are at least half a slot 
+round 1  r1c2  score 49.11 (+4.17 vs rule)  | Set the threshold by service. Heavy service 3 and medium service 2 almost surely miss the 
+round 1  r1c3  score 49.13 (+4.18 vs rule)  | Set the threshold by A's load. When A is crowded or has a backlog, freeing A's compute by 
+  Claude: 17.7s, 4280 in / 1618 out, $0.049 (total $0.11), stop: end_turn
+round 2: 4 proposals
+round 2  r2c0  score 49.15 (+4.20 vs rule)  | Keep the floor threshold -1 everywhere, except for service 3 when A is clearly overloaded 
+round 2  r2c1  score 49.13 (+4.19 vs rule)  | Mirror test of r1c2: let light service 1 migrate once across (theta 0) and keep services 2
+round 2  r2c2  score 49.15 (+4.20 vs rule)  | Raise the threshold continuously with A's backlog of the group's own service, from -1 with
+round 2  r2c3  score 49.15 (+4.20 vs rule)  | Set theta per group by how many of its instances are already across. When a group has 3 or
+  Claude: 25.9s, 4784 in / 2274 out, $0.065 (total $0.18), stop: end_turn
+round 3: 4 proposals
+round 3  r3c0  score 49.15 (+4.20 vs rule)  | Stay at the floor -1 for every group, but use theta 0 for a group once it has 2 or more in
+round 3  r3c1  score 49.14 (+4.19 vs rule)  | Use theta 0 only for service-3 groups when the A RSU nearest that direction is crowded (8 
+round 3  r3c2  score 49.15 (+4.20 vs rule)  | Keep the floor -1, but let the threshold for every group rise toward 0 with how much of A'
+round 3  r3c3  score 49.15 (+4.20 vs rule)  | Use the floor -1 everywhere except heavy services (2 and 3) when A has a queued backlog of
+  Claude: 26.2s, 5399 in / 2344 out, $0.068 (total $0.25), stop: end_turn
+round 4: 4 proposals
+round 4  r4c0  score 49.15 (+4.20 vs rule)  | Stay at the floor -1, but for service 3 only, raise theta smoothly with the number of vehi
+round 4  r4c1  score 49.14 (+4.20 vs rule)  | Extreme backlog test: keep -1 everywhere, but when A has 3 or more queued tasks of a servi
+round 4  r4c2  score 49.15 (+4.20 vs rule)  | Neighbour-aware variant of the floor. Use theta 0 for a group only if it has at least 2 in
+round 4  r4c3  score 49.15 (+4.20 vs rule)  | Remote-share test. Count all instances hosted on A whose vehicle is already across. When m
+  Claude: 21.5s, 6190 in / 2088 out, $0.067 (total $0.31), stop: end_turn
+round 5: 4 proposals
+round 5  r5c0  score 49.15 (+4.20 vs rule)  | Refine the best (r4c0): keep the floor -1, but for services 2 and 3 raise theta toward 0 (
+round 5  r5c1  score 49.15 (+4.20 vs rule)  | Neighbour-capacity veto test: stay at the floor -1. Use theta 0 for a heavy-service group 
+round 5  r5c2  score 49.15 (+4.20 vs rule)  | Remote-heavy congestion test: count across instances of services 2 and 3 over all groups. 
+round 5  r5c3  score 49.14 (+4.19 vs rule)  | Opposite probe on the light service: keep services 2 and 3 at the floor -1. Let service 1 
+  Claude: 22.3s, 6852 in / 2143 out, $0.070 (total $0.38), stop: end_turn
+round 6: 4 proposals
+round 6  r6c0  score 49.15 (+4.20 vs rule)  | Refine the best (r4c0) by tying the service-3 boost to the busiest RSU of A instead of A's
+round 6  r6c1  score 49.15 (+4.20 vs rule)  | Joint-overload gate: use theta 0 for service-3 groups that have instances across, but only
+round 6  r6c2  score 49.15 (+4.20 vs rule)  | Compute-demand test: estimate A's compute demand as Gcycles over all instances hosted on A
+round 6  r6c3  score 49.15 (+4.20 vs rule)  | Different probe on the light service: never migrate services 2 and 3. Use theta 0 for serv
+  Claude: 21.2s, 7571 in / 1882 out, $0.068 (total $0.45), stop: end_turn
+round 7: 4 proposals
+round 7  r7c0  score 49.15 (+4.20 vs rule)  | Refine r4c0: keep the floor -1, but give both heavy services (2 and 3) a crowding boost fr
+round 7  r7c1  score 49.15 (+4.20 vs rule)  | Payback estimate per group: migrate a group's across instances (theta 0) only if the compu
+round 7  r7c2  score 49.15 (+4.20 vs rule)  | Different idea, a bandwidth-hotspot probe: use theta 0 for any group whose service has 4 o
+round 7  r7c3  score 49.15 (+4.20 vs rule)  | Neighbour-headroom probe: stay at -1, but when A has any backlog, use theta 0 for every gr
+  Claude: 22.1s, 8254 in / 1984 out, $0.073 (total $0.52), stop: end_turn
+round 8: 4 proposals
+round 8  r8c0  score 49.15 (+4.20 vs rule)  | Refine r4c0 with a steeper and higher crowding boost for service 3 only. Theta goes from -
+round 8  r8c1  score 49.15 (+4.21 vs rule)  | Upload-bandwidth load test: weight A's hosted instances by upload size (4/6/8 Mb). Raise t
+round 8  r8c2  score 49.26 (+4.32 vs rule)  | Hotspot-cell probe: when the fullest RSU of A carries 13 or more vehicles, use theta 1 for
+round 8  r8c3  score 49.15 (+4.21 vs rule)  | Combined-stress gate: use theta 1 for every heavy group (services 2 and 3) only when A has
+
+best: r8c2 (Hotspot-cell probe: when the fullest RSU of A carries 13 or more vehicles, use theta 1 for service-3 groups that have candidates within one slot of the edge, so heavy users leaving soon stop competing for that saturated cell; otherwise stay at the floor -1.)
+test return 1055.2 vs rule 1267.1: -212.0 [-240.4, -185.9], wins 0% of episodes; spent $0.52

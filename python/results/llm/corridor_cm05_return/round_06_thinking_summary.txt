@@ -1,0 +1,14 @@
+I'm working out four policies, with gains leveling off around +55 to +57. One idea is to refine the steepness or use near-edge counts, since the thresholds between 0 and 1 seem to decide whether candidates with short travel times migrate this slot or the next.
+
+I'm weighing a second option: counting how many instances sit on A against the vehicles assigned to A, since the vehicles that left early should now be on B. I'm also considering whether theta should rise when the gap between leaving-within-2 and leaving-within-1 is small, and whether service-specific offsets for the heavy service, which tend to violate when remote, could help.
+
+I'm weighing a few more policy variants: a steeper version of the current one, a shared-plus-own backlog term, and a rule keyed to how many instances will leave within one slot, though that last one resembles a variant that already performed slightly worse.
+
+I'm now testing the opposite of the earlier per-service offset: giving the light service 1 an earlier migration, since its extra delay from serving remotely may stay under its utility threshold, while the heavy services lose more and should migrate later.
+
+I'm also going to try a service-specific offset that flips the earlier idea: light service 1 migrates a bit earlier while heavy service 3 waits, and I'm planning to pair that with a steeper backlog term and a fourth variant based on how many instances are about to leave.
+
+I'm considering a fourth variant that raises the migration threshold when many instances are about to leave within one slot, since that load would otherwise crowd A. I'm also planning to write the code for it now.
+
+Since the code is a continuation of the earlier code I'm writing, I'll just note that I'm making sure the names avoid leading underscores.
+

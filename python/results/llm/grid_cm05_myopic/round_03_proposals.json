@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm working out the scoring under the rule's states: migrating costs downtime and c_mig right away, so in the one-slot case not migrating is best. With the floor at -1, candidates with tte below -1 still get migrated, but under theta 1 every candidate with tte below 1 was already migrated, so vehicles with tte below -1 basically don't show up in the rule's states.\n\nI'm checking whether migrating any of the remaining across-vehicles would help, since the instance being migrated goes down and stops using A's compute, which could free capacity for others. Across-vehicles in the rule's states look rare, mostly coming from predicted heading changes, so the gain seems small.\n\nMigrating would only add downtime here, so I'm settling on the floor at -1 as the best choice, with any remaining differences looking like noise. Since a migrated instance earns nothing in that slot anyway, the only thing that could matter is freed capacity on A, and the backlog effect is tiny. Across-vehicles with tte below -1 are forced to the floor regardless, so there's nothing more to tune there.\n\nI'm weighing a few variants of the rule: the same theta 0 idea but only when the total load on A is high, a per-RSU crowding check before migrating the across vehicles, and a version that only migrates service 3 groups with two or more across vehicles while backlog is present. I expect all of them to land in the same place as the current floor, since the differences are tiny.\n\nI'm settling on the floor at -1 as the remaining candidate, and since migrating a heavy instance frees the most compute but the r1c2 test came out slightly worse, freeing capacity doesn't seem to pay off. Nothing sits below -1, so the current setting looks like the optimum, and the next step is to propose a few robustness variants around it.\n\n",
+ "candidates": [
+  {
+   "idea": "Stay at the floor -1 for every group, but use theta 0 for a group once it has 2 or more instances across while A is crowded (at least 38 vehicles under A or any backlog). Moving several remote users at once frees enough of A's compute to possibly pay back c_mig within the slot.",
+   "code": "def policy(s):\n    load = sum(sum(r) for r in s['vehicles_A_rsu'])\n    busy = load >= 38 or sum(s['backlog']) > 0\n    out = []\n    for g in s['groups']:\n        # Only move a batch of remote users, and only when A's compute is contested.\n        out.append(0.0 if (busy and g['across'] >= 2) else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Use theta 0 only for service-3 groups when the A RSU nearest that direction is crowded (8 or more vehicles), otherwise -1. This tests whether congestion local to one RSU, rather than A's total load, makes freeing a heavy remote user worthwhile.",
+   "code": "def policy(s):\n    rsu = s['vehicles_A_rsu']\n    out = []\n    for g in s['groups']:\n        # Use the busiest RSU of A as a proxy for local radio contention.\n        crowded = max(sum(r) for r in rsu) >= 8\n        out.append(0.0 if (g['service'] == 3 and crowded and g['across'] >= 1) else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Keep the floor -1, but let the threshold for every group rise toward 0 with how much of A's load is remote instances. Theta grows with the share of all across instances among A's hosted instances, reaching 0 when a quarter of A's instances are remote.",
+   "code": "def policy(s):\n    hosted = sum(s['instances_on']['A'])\n    across = sum(g['across'] for g in s['groups'])\n    frac = across / hosted if hosted > 0 else 0.0\n    # Remote instances are pure waste of A's compute; move them only when they are a big share.\n    th = -1.0 + min(frac / 0.25, 1.0)\n    return [th for g in s['groups']]\n"
+  },
+  {
+   "idea": "Use the floor -1 everywhere except heavy services (2 and 3) when A has a queued backlog of that same service. In that case use theta -0.5, so that only the longer-remote users, which almost surely miss the deadline, are migrated.",
+   "code": "def policy(s):\n    out = []\n    for g in s['groups']:\n        k = g['service']\n        # A queue of the same heavy service means compute is the bottleneck; free stale remote users.\n        if k >= 2 and s['backlog'][k - 1] > 0:\n            out.append(-0.5)\n        else:\n            out.append(-1.0)\n    return out\n"
+  }
+ ]
+}

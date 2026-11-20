@@ -1,0 +1,18 @@
+I'm trying to come up with four policies, since the current top options are all within noise around 1274, so I need fresh ideas. One angle I'm weighing is grouping by per-group candidate counts, though the neighbour-flooding concern seems already covered by the sharers handling, and adjusting for heavier services needing more blocks didn't help in the r6c0 trial. I'm also starting to look at backlog per service, beginning with the backlog on A.
+
+Next I'm weighing the backlog on A, though it's small at about 0.3, so it probably won't move the needle. I'm also considering whether the per-direction "strays" ratio is worth revisiting, since it already hurt. Another possibility is letting theta drop below 0.5 when the neighbour is nearly full, but the r4c1 floor test at 0.2 went badly, and raising the ceiling to 1.8 for heavily loaded A is doubtful given the constant 1.5 result was poor. I'm also checking whether late-episode tapering or the radio term offers anything, though the radio gain was only noise-level. Mapping RSU crowding to directions isn't feasible without the geometry, so I'll set that aside, and I'm wondering whether neighbour free capacity relative to other neighbours is worth testing.
+
+I'm considering a cap on total migrations per slot, though I haven't worked out the details yet.
+
+I'm weighing the idea of making the migration threshold depend on the service mix, with the backlog per service looking too small to matter. I'm also considering whether to tune how the room term saturates, testing a few different constants. Since the differences are within noise, I'll need a bigger structural change to move the score.
+
+I'm weighing a couple more structural options, like nudging the upper clip on theta from 1.5 down to 1.25, since the mean of 0.69 suggests the ceiling is rarely reached. I'm also considering a higher base around 0.75 paired with a lower room coefficient of 0.6, though a similar variant already hurt slightly. Another thought is to keep the group's own candidate count in check, since the sharer room accounting may already cover it.
+
+I'm sketching out the last few candidate policies: one that merges the radio term, the asymmetric load adjustment, and the three-slot cap, another that tightens the room saturation with a smaller K and a 0.7 coefficient, and a third that would let theta depend on the backlog of the group's own service.
+
+I'm now considering a per-service backlog signal that would raise theta for the service group that's queueing, by about 0.2. I'm also looking at a neighbour-saturation rule that would set theta to 0.3 when the neighbour can barely serve, though the earlier floor test at 0.2 hurt. Another option is a global migration budget, but that doesn't seem convincing. Finally, I'm thinking about using the maximum per-RSU radio load rather than the total, since a crowded RSU slows uploads while offloading compute wouldn't change that.
+
+I'm weighing a time-dependent load baseline, since the episode might start with few vehicles and leave the neighbour's room large early on. I'm also considering whether departures could shift next slot's demand, though that variant hurt before, and I'm thinking about pushing the backlog coefficient harder in a way that ties into the per-service idea.
+
+I'm trying a policy where the load adjustment is scaled by the neighbour's room, so theta = 0.65 + 0.8*room + load*(0.5+room). The idea is that when the neighbour is tight, A's load should matter less, since offloading can't do much there. I'm going to write the code for it now.
+

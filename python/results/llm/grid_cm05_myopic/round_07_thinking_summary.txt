@@ -1,0 +1,6 @@
+I'm going to propose four policies. Everything sits at a floor of about 49.15, so a floor of -1 effectively means nothing migrates, and the few candidates with a time-to-event below -0.5 are rare among rule states, since most of those have already migrated or crossed this slot.
+
+Theta 0 only costs a little, so not migrating at all still looks best for a single slot. Any gain would have to come from migrating when it frees enough resources, but the attempts so far show no real difference. I'm considering a few different policies, like tying theta 0 to the across count or estimating a payback threshold per group, since the simple variants seem to plateau.
+
+Now I'm weighing a few more policies, aiming to probe the extremes: a theta 0 rule only for very crowded states (nA of about 46 or more), a service-1 across migration only when other services have backlog, and a steeper boost reaching 0 at 44 for services 2 and 3.
+

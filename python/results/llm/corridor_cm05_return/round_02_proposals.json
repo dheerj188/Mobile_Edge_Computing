@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm going over the four policies to propose, and I'm noting that a constant threshold of 0.5 does best, while 0.0 is slightly worse when the backlog grows. The load-adaptive r1c2 policy adds about 7 over the constant 0.5, and r1c3 matches const_0.5 exactly, which probably means free_crb_B never drops below 40. One idea is to refine r1c2 with a steeper slope or a different center.\n\nI'm working through the end-of-episode case: in the last slots, migrating costs the threshold plus lost utility, while staying put risks only remote service, so I'm weighing whether to set the threshold to -1 once t is close to 1.\n\nI'm settling on a threshold of -1 for the final slot, since migrating then would only pay off after the episode ends; I estimate that saves a few points. I'm also checking whether a slot-38 adjustment is worth it, which looks marginal, and I'll apply the end-of-episode tweak to the r1c2 variants too.\n\nI'm weighing a few candidate policies: a steeper r1c2 slope with a last-slot threshold of -1, the same last-slot tweak on its own to isolate its effect, and a combined load-and-backlog threshold. I'm also considering a fourth that scales the threshold down when free compute on B is low.\n\nI'm now considering a third option that uses the instances on A weighted by each service's resource demand, rather than a plain vehicle count, since instances past 5 km still occupy A. I'll set the threshold relative to that weighted load, and keep the last-slot rule.\n\n",
+ "candidates": [
+  {
+   "idea": "Steeper version of r1c2: the threshold reacts more strongly to how many vehicles are under A (0.08 per extra vehicle, clipped to [0, 1.2]), and in the final slot it is set to -1, because a migration then costs c_mig plus a lost slot of service and its benefit would only arrive after the episode ends.",
+   "code": "def policy(s):\n    # vehicles currently in A's zone (RSUs 1-5)\n    n_a = sum(sum(r) for r in s['vehicles_rsu'][:5])\n    # last slot: a migration only pays off after the episode ends, so avoid it\n    if s['t'] >= 0.97:\n        return [-1.0 for _ in s['groups']]\n    # steeper load response than r1c2\n    theta = min(1.2, max(0.0, 0.5 + 0.08 * (n_a - 31)))\n    return [theta for _ in s['groups']]\n"
+  },
+  {
+   "idea": "r1c2 unchanged except for the last-slot rule (threshold -1 when t >= 0.97), which isolates the gain from not paying for migrations whose benefit falls after the episode ends.",
+   "code": "def policy(s):\n    n_a = sum(sum(r) for r in s['vehicles_rsu'][:5])\n    # final slot: migrating costs 0.5 plus a down slot, with no later benefit\n    if s['t'] >= 0.97:\n        return [-1.0 for _ in s['groups']]\n    theta = min(1.0, max(0.0, 0.5 + 0.05 * (n_a - 31)))\n    return [theta for _ in s['groups']]\n"
+  },
+  {
+   "idea": "Combine two congestion signals on A: the threshold rises with the vehicle count above 31 and with A's queued backlog above its usual ~2.5 tasks, so instances leave earlier whenever A is congested, plus the last-slot rule.",
+   "code": "def policy(s):\n    n_a = sum(sum(r) for r in s['vehicles_rsu'][:5])\n    b = sum(s['backlog'])\n    if s['t'] >= 0.97:\n        return [-1.0 for _ in s['groups']]\n    # base 0.45; earlier migration when A has more users or a longer queue\n    theta = 0.45 + 0.05 * (n_a - 31) + 0.03 * (b - 2.5)\n    theta = min(1.0, max(0.0, theta))\n    return [theta for _ in s['groups']]\n"
+  },
+  {
+   "idea": "Different load signal: measure A's load by the upload demand of the instances it actually hosts (4/6/8 Mb weights, which also counts instances whose vehicles have already passed 5 km), and migrate earlier when that demand exceeds its typical ~186 Mb, plus the last-slot rule.",
+   "code": "def policy(s):\n    n = s['instances_on']['A']\n    # upload demand of instances hosted on A (Mb); typical about 31 * 6 = 186\n    load = 4 * n[0] + 6 * n[1] + 8 * n[2]\n    if s['t'] >= 0.97:\n        return [-1.0 for _ in s['groups']]\n    theta = min(1.0, max(0.0, 0.5 + 0.008 * (load - 186)))\n    return [theta for _ in s['groups']]\n"
+  }
+ ]
+}

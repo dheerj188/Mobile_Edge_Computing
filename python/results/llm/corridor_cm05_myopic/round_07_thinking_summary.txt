@@ -1,0 +1,14 @@
+I'm working out four candidate policies, since the gains over never migrating are small. The constant-threshold-at-zero setting matches never migrating, which means none of the candidates on the rule's states have a negative time-to-event, and those candidates all fall between zero and two.
+
+I'm weighing a few ways to refine the thresholds, such as extending the high-pressure cutoff or starting the shedding earlier. I also want to try a higher backlog weight, since queued tasks signal compute overload. Shedding service 3 helps a little at high pressure, and a utility-based estimate looks hard without knowing A's bandwidth.
+
+I'm sketching out the candidate policies, including a graded threshold that caps at 2.0 above a pressure of 1.4. I'm also considering a separate rule that sheds service 2 at higher pressure, and a way to shed based on compute pressure alone or bandwidth alone. I'm still looking for an idea that differs from the shedding rules I've already tried.
+
+I'm also considering a new shedding rule that sheds service 2 at a higher pressure level, but I'm checking whether it would just duplicate the service 3 logic I already tried. I'm still looking for a different signal to base the policy on.
+
+I'm settling on three final candidates: the r6c0 thresholds with the backlog weight set to 12, a linear threshold that rises from 0 at pressure 1.0 to 2 at 1.4 and sits at -1 below 1.0, and the r6c0 thresholds with service 2 shed at a threshold of 0.5.
+
+I'm testing a shedding rule that triggers at pressure above 1.04 when RSU 5 has service-3 users, and a stronger version above 1.4. I'm also weighing whether shedding helps most when it pulls pressure from just above 1 back toward the edge.
+
+I'm working out a gain proxy for shedding: the smaller of the pressure excess over 1 and the share of load freed by moving RSU 5's service-3 users. If that gain clears 0.04, I'd shed at a threshold of 1.0, and go up to 1.5 when pressure exceeds 1.3, otherwise leave it at -1.
+

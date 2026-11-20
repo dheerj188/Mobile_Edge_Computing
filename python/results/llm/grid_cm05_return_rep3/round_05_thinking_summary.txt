@@ -1,0 +1,22 @@
+I'm going through four policy ideas, and the current best is around +19.8. For the first, I'm looking at tweaking the room tilt: the last attempt that widened the tilt and lowered the floor did worse, so I'm considering a narrower base with a smaller room coefficient, or moving the room threshold to 10.
+
+I'm weighing whether the migration decisions really hinge on thresholds between 0.5 and 1.5, since those only touch candidates with tte in [0,2). I'm also considering an earlier taper a few slots before the end, and a service-aware remote penalty, though the earlier static split results make that look less promising.
+
+I'm thinking about whether some other idea could beat the current tilt tweaks, like using the within-2 sharers in the room estimate or a time-based discount, though the episode looks steady-state so that one seems weak. I'm now sketching three options: a room-scale variant using within-2 sharers, a narrower tilt clipped to [0.6, 1.4], and a check on whether the share of the group's candidates already across should matter.
+
+I'm weighing a different angle: if A's backlog is empty and its demand is low, there's little reason to migrate early, so I could lower theta to around 0.8 and migrate fewer turners, though the load term may already cover this. I'm also looking at whether A's spare capacity should drive the remote decision. A vehicle with tte under 1 leaves this slot; migrating it now costs this slot's good service but gains the next, while waiting means a likely failed remote slot before migrating anyway.
+
+I'm weighing whether the slot index or the time fraction should set the taper cutoff, since t steps by 0.025 per slot. I'm also considering whether an earlier taper, around slot 37, would avoid migrations that aren't worth it, though the effect looks small.
+
+I'm considering a different angle: rescaling the A-load reference to account for time, since the episode may start with few vehicles under A, which would make the load term negative early and pull theta down to about 0.5.
+
+I'm comparing the neighbour's room against A's per-instance share of blocks, since dividing 100 blocks across roughly 31 instances gives a very different picture than a flat room scale of 15.
+
+I'm considering a room-scaled theta that maps neighbour per-instance capacity against A's per-instance share of blocks, which would be a genuinely different formulation from the current tilt. The calibration is uncertain, though, since I don't know the right reference scale, so I'm thinking about keeping the current structure and just multiplying the room term by a factor instead.
+
+I'm settling on four variants, starting with a narrower tilt: theta at 0.75 plus 0.5 times the room term plus the load term, clipped to [0.6, 1.4]. The second would count within-2 arrivals instead of within-1 and use a room scale of 20.
+
+I'm working out a third variant that compares the neighbour's compute per sharer against A's compute per staying user, so the tilt reflects relative room rather than a flat scale. The formula would weight that ratio together with a small backlog term and clip the result to [0.5, 1.5].
+
+I'm deciding on a fourth variant: keep the current structure but cap theta at 0.5 for the last few slots (from around slot 37), to see whether that earlier taper helps, while leaving everything else unchanged.
+

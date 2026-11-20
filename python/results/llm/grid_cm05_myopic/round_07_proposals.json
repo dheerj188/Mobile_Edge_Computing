@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm going to propose four policies. Everything sits at a floor of about 49.15, so a floor of -1 effectively means nothing migrates, and the few candidates with a time-to-event below -0.5 are rare among rule states, since most of those have already migrated or crossed this slot.\n\nTheta 0 only costs a little, so not migrating at all still looks best for a single slot. Any gain would have to come from migrating when it frees enough resources, but the attempts so far show no real difference. I'm considering a few different policies, like tying theta 0 to the across count or estimating a payback threshold per group, since the simple variants seem to plateau.\n\nNow I'm weighing a few more policies, aiming to probe the extremes: a theta 0 rule only for very crowded states (nA of about 46 or more), a service-1 across migration only when other services have backlog, and a steeper boost reaching 0 at 44 for services 2 and 3.\n\n",
+ "candidates": [
+  {
+   "idea": "Refine r4c0: keep the floor -1, but give both heavy services (2 and 3) a crowding boost from -1 at 40 vehicles under A up to +0.5 at 50. This tests whether the extreme-load slots that r4c0 helped with also reward migrating service 2.",
+   "code": "def policy(s):\n    nA = sum(sum(r) for r in s['vehicles_A_rsu'])\n    # Heavy-service boost grows with crowding of A: 0 at 40 vehicles, capped at 1.5 from 50.\n    boost = min(max((nA - 40) / 6.67, 0.0), 1.5)\n    out = []\n    for g in s['groups']:\n        out.append(-1.0 + boost if g['service'] >= 2 else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Payback estimate per group: migrate a group's across instances (theta 0) only if the compute they free, scaled by how overloaded A is, beats c_mig. Freed value per instance is its Gcycles times the excess of A's vehicle count over 38 divided by 10, and must exceed 0.5; otherwise stay at the floor -1.",
+   "code": "def policy(s):\n    nA = sum(sum(r) for r in s['vehicles_A_rsu'])\n    gc = [0.5, 0.6, 0.8]\n    over = max(nA - 38, 0) / 10.0\n    out = []\n    for g in s['groups']:\n        # Rough value of freeing one remote instance's compute for others in this slot.\n        gain = gc[g['service'] - 1] * over\n        out.append(0.0 if g['across'] > 0 and gain > 0.5 else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Different idea, a bandwidth-hotspot probe: use theta 0 for any group whose service has 4 or more instances already across (summed over directions) while some RSU of A carries 12 or more vehicles. Many remote users sharing a saturated cell's upload bandwidth may block other users there; otherwise stay at -1.",
+   "code": "def policy(s):\n    peak = max(sum(r) for r in s['vehicles_A_rsu'])\n    across = [0, 0, 0]\n    for g in s['groups']:\n        across[g['service'] - 1] += g['across']\n    out = []\n    for g in s['groups']:\n        k = g['service'] - 1\n        # Only when a cell is saturated and this service has many remote users sharing it.\n        out.append(0.0 if peak >= 12 and across[k] >= 4 and g['across'] > 0 else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Neighbour-headroom probe: stay at -1, but when A has any backlog, use theta 0 for every group (any service) whose target neighbour has at least 80 free blocks and that has instances across. This checks whether a migration pays off in the same slot only when both A is queueing and the destination is nearly idle.",
+   "code": "def policy(s):\n    queued = sum(s['backlog'])\n    out = []\n    for g in s['groups']:\n        free = s['free_crb'][g['direction']]\n        # Move remote users only when A is queueing and the target neighbour is nearly idle.\n        out.append(0.0 if queued > 0 and free >= 80 and g['across'] > 0 else -1.0)\n    return out\n"
+  }
+ ]
+}

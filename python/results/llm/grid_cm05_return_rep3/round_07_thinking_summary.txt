@@ -1,0 +1,22 @@
+I need four policies, and the strongest candidates so far all land within noise at about +18 to +20, so I have to find new angles. One idea is to vary the policy by group composition, since groups with many within-1-to-2 candidates may be more prone to turns, though thresholds already apply per candidate. Another is to look at per-direction heading reliability, but I don't know yet how vehicles heading toward a given direction from A behave. I was also starting to consider a service-aware approach that uses the neighbour, but I haven't worked that out yet.
+
+I'm weighing a few more candidate policies: using service 3's heavy compute and upload cost when deciding whether to offload it to a remote neighbour, scaling the threshold by per-service backlog on A, and widening or narrowing the theta range, though lowering its floor has already hurt in one run.
+
+I'm considering whether radio crowding on A might work in the opposite direction from what r6c1 tested: since lowering theta with more vehicles hurt, raising it gently with crowding could help, though load already partly captures the same signal. I'm also wondering whether instances leaving toward one direction in a short window would justify staggering migrations, but that idea is still unclear to me.
+
+I'm noting that discount factor matters little. If a migrated vehicle yields zero utility, the cost of a down slot is lower when A is already congested, but that is already captured by the load term. Whether a candidate's turn probability toward a neighbour carries risk depends on the map, which I can't see, and the stray-signal idea didn't help before. I'm also considering per-service backlog in place of the current capped backlog term. For the four policies, I'm looking at combining r6c2 with a three-slot taper from r5c3 and the demand-weighted room from r6c0, with saturation.
+
+I'm now weighing a positive radio-crowding term that raises theta when A's RSUs are crowded, built on the r6c2 base, and perhaps a per-RSU crowding measure. I'm also looking at an asymmetric load slope, since mean theta sits below 1 and lowering it further may mostly add forced migrations.
+
+I'm still weighing whether a slightly lower base theta with a room-based tilt might beat the current setting, though the floor changes in earlier runs suggest the range is narrow. A group-level congestion signal looks unpromising for now. I'm also wondering whether early slots behave differently, but the load term probably already covers that.
+
+I'm sketching a nonlinear load term: a hinge that penalises demand only above a knee near 19.6, as a test of a different shape. I'm also setting aside the radio-crowding idea and the per-RSU mapping, since the RSU-to-quadrant relation is unknown, and leaning toward the combined policy with the three-slot taper.
+
+I'm considering an asymmetric hinge load term that only penalises demand above a knee, along with a positive radio-crowding term that raises theta when A's RSUs are crowded. I'm also wondering whether the vehicles in zone d that are still hosted on A are loading A remotely and should be counted in the room estimate.
+
+I'm looking at a variant that scales the room term per direction, testing whether an early-episode or rank-based adjustment adds anything beyond the existing load term.
+
+I'm settling on three policies: combining the saturating room term with the three-slot taper, using an asymmetric hinge on load, and trying a narrower variant that weights room by candidate service demand.
+
+I'm laying out four concrete variants to test: a three-slot taper on the r6c2 base, an asymmetric hinge on the load term, a positive radio-crowding adjustment to theta, and a version where the room estimate is weighted by demand per direction.
+

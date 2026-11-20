@@ -1,0 +1,4 @@
+I'm working out four policy proposals from the observations: the rule migrates candidates with time-to-event in [0,1), never migrating scores about 4.66, and a congested case gains only a negligible +0.04. I'm weighing that a migration costs 0.5 plus lost utility in one slot, but frees resources for others, and I'm considering that candidates probably all have nonnegative time-to-event since the rule is in effect.
+
+I'm considering which of the candidate shedding rules to try for service 3 and service 2, weighing the congestion thresholds against the 0.222 violation rate. I'm also setting aside B's free compute, since the migrating instance is down for this slot anyway.
+

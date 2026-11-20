@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm working out the objective as a one-slot reward on the states the rule covers. There, the candidates are instances on A with time-to-empty under 2, and since the rule migrates anything under 1, the remaining candidates sit roughly in the 1 to 2 range.\n\nI'm weighing whether a lower theta helps here: candidates at these states sit in a tte range of about 0 to 2, so the rule migrates those under 1. Theta of -1 would migrate none, which keeps the vehicle on A with no backhaul penalty and avoids the 0.5 cost and lost utility, so it looks best for this one slot.\n\nI'm settling on theta=0 versus -1 by checking whether any candidates actually sit below zero time-to-empty. Since time-to-empty drops by exactly one slot each step, the candidates at these states probably fall in [0,2), so theta of 0 may migrate nothing and match theta of -1. A slot-to-slot variation in speed could still leave a few with negative values, and I also want to consider whether migrating could free up compute for the others on A.\n\nI'm going to try a few candidate thresholds: a constant of -1, a constant of -0.5, and one that only uses a higher threshold when service 3 is loaded and A is congested. Otherwise, I'm leaning toward -1 by default.\n\n",
+ "candidates": [
+  {
+   "idea": "Never migrate (theta -1 for every service): on the rule's states almost every candidate is still before 5 km, so a migration only costs c_mig plus a lost slot of utility without removing any backhaul penalty.",
+   "code": "def policy(s):\n    # Lowest allowed threshold: migrate only instances already well past the edge (practically none).\n    return [-1.0 for _ in s['groups']]\n"
+  },
+  {
+   "idea": "Refine the best constant downward to -0.5, still migrating instances clearly past the edge (they pay the +0.1 s backhaul and use A's compute) but none before it.",
+   "code": "def policy(s):\n    # Migrate only instances whose vehicle passed 5 km more than half a slot ago.\n    return [-0.5 for _ in s['groups']]\n"
+  },
+  {
+   "idea": "Keep instances on A by default, but when A is congested let service 3 (heaviest, 8 Mb / 0.8 Gcycles) migrate near the edge, which frees A's bandwidth and compute for the remaining users in this slot.",
+   "code": "def policy(s):\n    out = []\n    on_a = sum(s['instances_on']['A'])\n    backlog = sum(s['backlog'])\n    # A is congested when it hosts many instances or has queued work.\n    congested = on_a > 34 or backlog > 4\n    for g in s['groups']:\n        if g['service'] == 3 and congested:\n            out.append(0.5)  # shed heavy users that are about to leave anyway\n        else:\n            out.append(-1.0)  # otherwise migrating only costs c_mig and a lost slot\n    return out\n"
+  },
+  {
+   "idea": "Scale a single threshold with A's load: never migrate when A has spare capacity, and allow migration of near-edge instances only in proportion to how overloaded A is.",
+   "code": "def policy(s):\n    on_a = sum(s['instances_on']['A'])\n    # Load excess above the typical ~31 vehicles under A, normalized to about 0-1.\n    excess = (on_a - 31.0) / 10.0\n    excess = max(0.0, min(1.0, excess))\n    # theta goes from -1 (no migrations) at normal load to 0.5 at heavy load.\n    theta = -1.0 + 1.5 * excess\n    return [theta for _ in s['groups']]\n"
+  }
+ ]
+}

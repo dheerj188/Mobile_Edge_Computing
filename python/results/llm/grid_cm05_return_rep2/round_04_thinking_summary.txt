@@ -1,0 +1,10 @@
+I'm working out four policies and noticing that a lower theta under light load cuts down on forced migrations. A negative theta for across-candidates means staying remote, which is costly, and a theta between 0 and 1 means within-1 candidates migrate once their tte falls below it. One idea is to refine r3c0 by pairing capacity targeting from r3c3 with a tilt toward free_crb, and I'm starting to consider a per-direction policy for groups with many across candidates.
+
+I'm weighing whether projected backlog per service could help, or a per-direction turn-risk signal, though neither is directly observable. Mapping RSUs to directions is unclear, so I'm setting that aside, along with the time-dependent and hard-cutoff ideas, which don't hold up well.
+
+I'm smoothing the r3c0 tilt into a continuous adjustment around free_crb, then trying a lower target and floor for the capacity version. A separate per-direction idea is forming too, where excess capacity goes first to the roomiest neighbours and the rest get a low theta. I'm also checking whether the last-slot no-migration rule should be extended, but it looks fine as it is.
+
+Still writing the per-direction allocation code...
+
+Still writing the per-direction allocation code...
+

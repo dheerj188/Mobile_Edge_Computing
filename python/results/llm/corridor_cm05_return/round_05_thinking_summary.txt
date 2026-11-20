@@ -1,0 +1,12 @@
+I'm working out the four policies, and I'm weighing thresholds near 0.3 to 0.4 in mean terms. I'm also looking at how candidates' time-to-event values fall below 2 and how the 0 to 1 range is relevant for vehicles still approaching.
+
+I'm checking whether a theta of 1 really lags a theta of 0.5: a vehicle at tte 0.3 would cross the edge before the next slot and be served locally, so the cost looks the same. The open question is what makes the earlier switch worth more, since a vehicle at tte 0.9 might still be on A's side for a slot afterward.
+
+I'm going through a list of ways to refine the policy: tightening the backlog and vehicle weights, and possibly using free compute on B to migrate earlier. I'm also considering whether the load on A next slot, after departures and arrivals, should drive the decision.
+
+I'm drafting the four policies now: a steeper backlog-and-load threshold for A, a B variant whose threshold rises or falls with free compute on B, and a third that weights demand by each service's share of load, which earlier tries showed little gain from.
+
+I'm going through a few more variants: a nonlinear policy that only reacts once A's load passes about 29 instances, and a plain count of instances on A as a simpler signal.
+
+I'm weighing a remote-load signal: instances on A minus vehicles under A, plus the backlog. I'm also considering a next-slot load estimate from RSUs 1–4 plus about five arrivals, mixed into a base threshold of 0.3.
+

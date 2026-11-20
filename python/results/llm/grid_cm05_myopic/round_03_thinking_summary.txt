@@ -1,0 +1,10 @@
+I'm working out the scoring under the rule's states: migrating costs downtime and c_mig right away, so in the one-slot case not migrating is best. With the floor at -1, candidates with tte below -1 still get migrated, but under theta 1 every candidate with tte below 1 was already migrated, so vehicles with tte below -1 basically don't show up in the rule's states.
+
+I'm checking whether migrating any of the remaining across-vehicles would help, since the instance being migrated goes down and stops using A's compute, which could free capacity for others. Across-vehicles in the rule's states look rare, mostly coming from predicted heading changes, so the gain seems small.
+
+Migrating would only add downtime here, so I'm settling on the floor at -1 as the best choice, with any remaining differences looking like noise. Since a migrated instance earns nothing in that slot anyway, the only thing that could matter is freed capacity on A, and the backlog effect is tiny. Across-vehicles with tte below -1 are forced to the floor regardless, so there's nothing more to tune there.
+
+I'm weighing a few variants of the rule: the same theta 0 idea but only when the total load on A is high, a per-RSU crowding check before migrating the across vehicles, and a version that only migrates service 3 groups with two or more across vehicles while backlog is present. I expect all of them to land in the same place as the current floor, since the differences are tiny.
+
+I'm settling on the floor at -1 as the remaining candidate, and since migrating a heavy instance frees the most compute but the r1c2 test came out slightly worse, freeing capacity doesn't seem to pay off. Nothing sits below -1, so the current setting looks like the optimum, and the next step is to propose a few robustness variants around it.
+

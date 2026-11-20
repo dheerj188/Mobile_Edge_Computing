@@ -1,0 +1,10 @@
+I'm weighing four policies, but the current top options all land around 25 and look indistinguishable from noise, so I need fresh directions. One idea is to tune the target value, maybe around 28 or 32, as a parameter sweep. Another would look at vehicles turning across groups, though I only have counts and not how long instances have been crossing. A third would shed the heavy service-3 load whenever there's an excess.
+
+I'm considering refining the target value with a sweep, perhaps comparing a merged version of two earlier tweaks against a higher target with a smoother ramp. I'm also weighing how the across-candidate threshold and the free-compute tilt might interact when the neighbor is nearly full, which I don't yet know how to judge.
+
+I'm weighing whether to test a higher target of 33 against the earlier values, since the best options sit around a mean theta of 0.62. I'm also considering a fourth direction that holds across-candidates remote whenever the home side has spare capacity, extending the service-1 rule to service 2, and a fifth that raises theta to 1.0 when the neighbour is very roomy.
+
+I'm turning to a different kind of idea: a per-service threshold that holds back the heavier service when the home zone has spare capacity, instead of always migrating at a fixed cutoff.
+
+I'm going to try a policy where, when the home zone has spare capacity, each service gets its own threshold: a lower one for service 1, a middle one for service 2, and a higher one for service 3. Once the excess is positive, I'll keep the base setting that applies to every service.
+

@@ -1,0 +1,54 @@
+I need to come up with four policies, since the top candidates sit around +55 to +57 and the gaps between them look like noise. I'm working through the mechanics: candidates hold a time-to-edge in slots, and since vehicles move 0.6 to 1.0 km per slot, that time is continuous rather than discrete. A threshold of 0.3 means a vehicle migrates once it gets within 0.3 slots of the edge.
+
+I'm now weighing a time-dependent policy near the end of the episode, but the earlier variants at that point performed about the same or worse. I'm also considering an empty-road start, where the threshold might adjust on its own if the network begins with few vehicles. The third idea is to allow negative thresholds, keeping a vehicle on A for a while after it crosses 5 km, since the remote delay and migration cost trade off against the light load on A. A vehicle past 5 km still has several slots of travel under B, so it eventually has to migrate or stay put.
+
+I'm weighing whether negative thresholds could keep a vehicle on A past the 5 km crossing, but since it still has several slots of travel under B, it would have to migrate eventually anyway. So the real question is which slot is the least costly one for it to be down.
+
+I'm weighing the tradeoff around the threshold of 0.3: vehicles just before the edge would be down this slot either way, but staying on A means they're served fully now and only migrate next slot. Migrating after the crossing seems least costly, since serving on A before the edge is usually fine unless A is congested.
+
+I'm seeing that with a threshold at or below zero, a vehicle only migrates once it's past the edge, while a negative threshold would leave it on A for an extra slot under remote delay before it moves. So the threshold mostly decides which slot the vehicle is down, shifting when A gets relieved. That would explain why some congestion helps. I'm now asking whether a vehicle that is down actually uses any of A's resources.
+
+Whether a near-edge vehicle should drop out now or the next slot comes down to whether A is congested right now. Migrating early frees A's compute this slot, and the vehicle's next-slot utility on B is only a small factor.
+
+I'm weighing whether to be down in the slot where A is more congested, but since the vehicle is past the edge next slot either way, the real comparison is its utility on A now against its utility on B next slot, which depends on how much free capacity B has.
+
+I'm checking whether migrating a vehicle early would hurt it, since moving it now means it's served on B next slot instead of on A now. If B is scarce, that next-slot utility is low, so keeping the vehicle on A may be better, which would argue for a lower threshold. The candidates with a threshold between 1 and 1.3 seem worse, because they push a vehicle onto remote service before it even crosses the edge.
+
+Since tte drops by exactly one slot each step, vehicles with tte between 0 and 1 will all be past the edge next slot, so a threshold in [0, 1] just splits them between migrating now and migrating next slot. A threshold above 1 would push some vehicles to migrate two slots early, which looks bad.
+
+I'm checking whether vehicle position within the RSU changes the upload rate, and probably it doesn't. So the real choice is how many vehicles in the cohort crossing this slot get migrated now, set by theta. I'm also considering a policy that targets a specific A load by migrating just enough vehicles now.
+
+I'm working out how to set theta so the number of vehicles migrated now hits a target load on A, using the cohort of vehicles crossing this slot and the count of instances currently on A.
+
+I'm weighing whether a vehicle's service-3 load should count more heavily when deciding which ones to migrate early, since removing one frees more resources and its utility on A drops more under congestion.
+
+I'm considering three directions now: refining the policy with a smoother, load-sensitive threshold, a target-load approach that sets the threshold from how many vehicles A should keep, and counting only the instances on A that aren't near the edge.
+
+I'm looking at a few refinements: capping theta at 1.0 so no vehicle is migrated two slots early, pairing steeper load-based slopes with that cap, and checking whether the start-of-episode state, with vehicles already past the edge on A, changes which threshold works best.
+
+I'm checking whether a cap at 1.0 on the threshold still works, since anything above that would push vehicles to migrate two slots early. I'm also considering whether B's free capacity changes the picture, though that effect may be small.
+
+I'm going to try a version that caps the threshold at 1.0 so no vehicle migrates two slots early. I'm also weighing a target-load rule that sets the threshold from how many vehicles A should keep, using the current cohort size as the denominator.
+
+I'm considering estimating the current cohort size by comparing vehicles in the next tte band with those in the band before, though that count isn't exact. I'm also weighing whether to count vehicles in RSU 5 directly, since their position along the road might give a better read on how many will cross this slot.
+
+I'm considering a different kind of threshold rule, one that scales the migration fraction inversely with the size of the cohort crossing the edge this slot, since migrating a fixed number of vehicles should shift the load more when there are fewer of them. I'm unsure what the typical cohort size is, so I'm leaning toward assuming a rough value and dividing by it.
+
+I'm working out a third policy that scales the early-migration fraction by the size of the cohort, so a fixed number of early migrations gets spread over fewer vehicles. I'm also considering a service-weighted variant that leans toward migrating heavier services early when A is congested.
+
+I'm thinking about a third policy that scales the early-migration fraction by the cohort size, and I'm weighing a hybrid that also uses the service-weighted offset idea.
+
+I'm considering a saturating response for the threshold, using a tanh-shaped mapping of the active-load term plus a backlog offset to keep theta between 0 and 1. I'm still working out the constants so that the baseline case sits at a sensible middle value.
+
+I'm turning to a saturating version of the threshold: a tanh mapping of the active-load term and the backlog offset, which keeps theta bounded between 0 and 1 and puts the baseline at a middle value. I'm working out the constants so a single extra vehicle on A shifts theta only modestly, about 0.12 per vehicle around the baseline.
+
+I'm going to try a service-dependent version: when A is congested, migrate service 3 first, since it frees the most compute and upload and is most likely to fail on a busy A. I'll scale each service's threshold with how far the A load is above its baseline, using a different slope for each service.
+
+I'm considering a cohort-normalized version, dividing the load-driven migration count by the number of vehicles crossing the edge so the threshold scales with how many there are. For the cohort size I'm weighing a proxy from vehicles with time-to-edge between 1 and 2 slots, though I'm not sure it's a good stand-in.
+
+Now I'm thinking about whether to estimate the cohort size from the vehicles within one slot, since that count includes ones that will migrate anyway. I'm leaning toward dividing the target number of early migrations by that count, so theta scales inversely with how many vehicles cross the edge.
+
+Now I'm writing the policy function code, using a cohort-normalized threshold with the ratio clipped between 0.6 and 1.6.
+
+Still writing the policy code...
+

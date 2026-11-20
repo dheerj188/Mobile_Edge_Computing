@@ -1,0 +1,16 @@
+I'm settling on four policies, and the strongest so far is the r2c2 projected-load approach. One refinement is to combine it with the free_crb tilt from r2c1, since both of those gained. A separate idea is to treat the already-across candidates, where tte is below zero, as always migrating, though with theta at or above zero they already are.
+
+I'm weighing a few more candidates now. Across candidates are already always migrated at theta ≥ 0, and I'm considering steepening the projected-load ramp, or weighting it by per-service compute demand instead of raw counts.
+
+I'm looking at combining the free_crb tilt with the projected-load approach, and also weighing a version that weights each instance by its compute demand rather than counting it equally. A steeper ramp on the projected load, with a lower floor and a partial count of the within-2 vehicles, is another option I'm considering.
+
+I'm working out a way to set the migration threshold so it offloads just enough vehicles to bring the instance count down to the target. If the excess load is zero or less, I'd keep the threshold low, around 0.3, so only the across and nearly-there candidates move. If there is excess, I'd raise it to 1.0 when the within-1 candidates cover it, and push it up to 1.5 for the within-1-to-2 group if they don't.
+
+I'm settling on a fourth policy that sets the migration threshold by capacity targeting: if the projected load is below target, keep the threshold low, and otherwise raise it in steps, so just enough vehicles migrate to bring the instance count down.
+
+I'm now working out a fourth policy that also takes the projected load as its base, but subtracts the across and within-1 candidates, then sets the threshold so the number of migrations matches the excess over the target.
+
+I'm sketching a fourth policy that sets the threshold from the excess load over a target, which might be a bit messy, so I'll just clip it and cap the theta at 1.3.
+
+Ready to write the code now.
+

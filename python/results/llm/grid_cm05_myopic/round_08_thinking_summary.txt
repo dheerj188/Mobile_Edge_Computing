@@ -1,0 +1,6 @@
+I'm checking whether any candidates fall in the narrow window just below zero, since the landscape looks flat at the floor. Under the rule's states, migration should clear almost everything with tte under 1, so only vehicles that just appeared would still be sitting in that range.
+
+I'm weighing whether any migration could beat the floor, and the reasoning so far says it can't: migrating costs a penalty plus lost utility, and the freed resources don't clearly repay that. So I'm going to try other ideas, like migrating service 3 candidates only when backlog is high, though backlog has rarely been high in past tests.
+
+I'm going to try a few probes for small gains, such as boosting service 3 migration when A is crowded, extending the existing rule to more services, or weighting load by bandwidth. Expectations are low, since the crowded regime rarely happens, and I'll just write the code using the max RSU because the direction-to-RSU mapping isn't known.
+

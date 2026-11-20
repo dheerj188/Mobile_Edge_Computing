@@ -1,0 +1,8 @@
+I'm working out that the objective is one-slot reward on the rule's states, and since migrating costs immediately and loses utility, a floor of -1 looks nearly optimal. Everything sits around 49.15 and the differences look like noise, so I need new ideas. Under one-slot reward, migrating a candidate costs 0.5 plus its utility, though the gain is freeing A's compute and cutting the backlog, and remote vehicles across will probably get no utility anyway.
+
+Migrating them still costs 0.5, but the freed compute doesn't seem to cover that. At theta -1, anything with tte below -1 is forced to migrate, so I'm wondering if those are the only cases that actually matter here.
+
+I'm now sketching a few alternative policies: a steeper boost for across-instance migrations of services 2 and 3, and threshold changes keyed to how many vehicles are crossing. I'm also considering a mean-field estimate of per-vehicle compute load, raising theta when the weighted load on A gets heavy, though that looks a lot like the crowding rule I already tried.
+
+I'm weighing a few alternatives: a direction-specific threshold of 0 only where the across count is large relative to the within counts, and the possibility that -1 is simply the effective floor since the action range clips there.
+

@@ -1,0 +1,6 @@
+Since the reward only counts the immediate slot, migrating looks bad unless the vehicle is in the remote "across" group. Those vehicles are served with the extra 0.1s, often earn no utility anyway, and occupy A's compute that others need. Moving one costs only its lost utility and the 0.5 migration cost, while freeing A for others, so a threshold of 0 would migrate only those across vehicles.
+
+I'm testing whether a threshold of -1 works better, since it would only migrate vehicles that crossed more than a slot ago. Higher thresholds above 0 would pull in vehicles still within one slot, which already cost about 1.1 in utility, so I'll keep the threshold at or below 0. I'm also weighing whether service type should decide the threshold: the heavy service 3 likely can't meet the remote delay, so freeing its compute helps more.
+
+I'm weighing several candidate thresholds for when to migrate: a constant -1, a constant -0.5, a service-dependent rule (-1 for service 1, 0 for services 2 and 3), and a load-dependent rule that uses 0 when A is crowded and -1 otherwise.
+

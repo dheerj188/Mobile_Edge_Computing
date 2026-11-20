@@ -1,0 +1,10 @@
+I'm working out which four policies to propose, since the gains over never-migrating are small. Because the fixed rule only migrates when the time-to-event is under 1, no vehicles sit past 5 km on A, so the candidate set reduces to time-to-event values in [0, 2). Migration carries a 0.5 cost plus lost utility and B backhaul, but only one slot counts, so the real benefit is freeing A's resources for other vehicles in that slot. I'm looking at how the fixed rule splits A to see where that freed capacity comes from.
+
+I'm weighing several alternatives for the shedding rule: tweaking the pressure thresholds, adding service 2 at very high pressure, and basing the decision on how many candidates sit near the edge. The bandwidth share each vehicle gets matters most, since upload delay is what drives utility.
+
+I'm considering a different signal: how many candidates sit within one slot of the edge, since migrating each one frees more capacity when there are few of them. On rule states, the candidates are the vehicles whose time-to-event just dropped into the under-one region, so a threshold of 1 sheds that group and a threshold of 0.5 sheds only the closest ones. I'm also wondering whether backlog should drive the decision for service 3, since compute is the likely bottleneck there.
+
+I'm now weighing a few candidate policies: a graded version with lower pressure thresholds, a hybrid that raises the shedding threshold to 1.0 when pressure is high and a specific RSU load is present, and a bandwidth-only pressure measure that ignores compute but adds a per-service backlog term.
+
+I'm now considering a fourth candidate built on substitution: shedding service 3 as before, but adding service 2 at a lower threshold when pressure is high and no service-3 vehicles are present on RSU 5 to shed instead.
+

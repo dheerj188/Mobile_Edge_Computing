@@ -1,0 +1,56 @@
+round 0  rule       score 40.64
+round 0  const_0.0  score 45.31
+round 0  const_0.5  score 43.36
+round 0  const_1.5  score 37.94
+round 0  const_2.0  score 34.93
+  Claude: 20.7s, 2769 in / 1897 out, $0.049 (total $0.05), stop: end_turn
+round 1: 4 proposals
+round 1  r1c0  score 45.31 (+4.66 vs rule)  | Never migrate (theta -1 for every service): on the rule's states almost every candidate is
+round 1  r1c1  score 45.31 (+4.66 vs rule)  | Refine the best constant downward to -0.5, still migrating instances clearly past the edge
+round 1  r1c2  score 45.35 (+4.70 vs rule)  | Keep instances on A by default, but when A is congested let service 3 (heaviest, 8 Mb / 0.
+round 1  r1c3  score 45.23 (+4.59 vs rule)  | Scale a single threshold with A's load: never migrate when A has spare capacity, and allow
+  Claude: 18.5s, 3656 in / 1775 out, $0.050 (total $0.10), stop: end_turn
+round 2: 4 proposals
+round 2  r2c0  score 45.36 (+4.71 vs rule)  | Shed service 3 harder only under stronger congestion: near-edge heavy users (theta 1.0) ar
+round 2  r2c1  score 45.33 (+4.69 vs rule)  | Make service 3's threshold a continuous function of A's load (instances hosted beyond 32 p
+round 2  r2c2  score 45.33 (+4.68 vs rule)  | Shed per service using that service's own backlog: a service whose queue on A is building 
+round 2  r2c3  score 45.29 (+4.64 vs rule)  | Use the actual number of vehicles under A's RSUs as the congestion signal: when more than 
+  Claude: 21.2s, 4822 in / 2154 out, $0.062 (total $0.16), stop: end_turn
+round 3: 4 proposals
+round 3  r3c0  score 45.35 (+4.70 vs rule)  | Two-tier refinement of the best rule: shed near-edge service-3 users (theta 1.0) under str
+round 3  r3c1  score 45.35 (+4.71 vs rule)  | Use a demand-weighted load on A (upload Mb plus compute per vehicle under RSUs 1-5) instea
+round 3  r3c2  score 45.33 (+4.69 vs rule)  | Shed by service mix: when service-3 instances crowd A (more than 12 hosted) and A is busy,
+round 3  r3c3  score 45.31 (+4.67 vs rule)  | Different idea: also shed service 2 under extreme congestion, only for candidates closest 
+  Claude: 26.9s, 5571 in / 2817 out, $0.079 (total $0.24), stop: end_turn
+round 4: 4 proposals
+round 4  r4c0  score 45.35 (+4.70 vs rule)  | Tighter refinement of the best rule: migrate near-edge service-3 users only at higher cong
+round 4  r4c1  score 45.36 (+4.71 vs rule)  | Different signal: candidates sit under RSUs 4-5, so if bandwidth contention is local to th
+round 4  r4c2  score 45.36 (+4.71 vs rule)  | Per-service bottleneck: shed service 3 when its own queue or the total load on A is high, 
+round 4  r4c3  score 45.43 (+4.79 vs rule)  | Graded version of the demand-weighted rule: service 3's threshold rises with the Mb/Gcycle
+  Claude: 34.4s, 6187 in / 3896 out, $0.103 (total $0.34), stop: end_turn
+round 5: 4 proposals
+round 5  r5c0  score 45.40 (+4.76 vs rule)  | Continuous refinement of the best rule: service 3's threshold rises linearly with demand-w
+round 5  r5c1  score 45.36 (+4.72 vs rule)  | The best graded rule, plus shedding of service-2 users closest to the edge (theta 0.5) onl
+round 5  r5c2  score 45.38 (+4.73 vs rule)  | Combine global and local signals: service 3 gets theta 0.5 at moderate pressure on A and 1
+round 5  r5c3  score 45.41 (+4.77 vs rule)  | Different idea: shedding pays off when several heavy users near the edge can be freed at o
+  Claude: 30.5s, 7273 in / 3285 out, $0.095 (total $0.44), stop: end_turn
+round 6: 4 proposals
+round 6  r6c0  score 45.44 (+4.79 vs rule)  | Lower and graded refinement of the best rule: service 3's threshold is 0.5 from pressure 1
+round 6  r6c1  score 45.41 (+4.77 vs rule)  | Hybrid of the two best rules: at moderate pressure shed only the service-3 users closest t
+round 6  r6c2  score 45.41 (+4.76 vs rule)  | Different load signal: delay is upload time plus compute time, so pressure is the sum (ave
+round 6  r6c3  score 45.42 (+4.78 vs rule)  | Substitution idea: follow the best service-3 rule, but under high pressure when RSU 5 has 
+  Claude: 35.4s, 7893 in / 3719 out, $0.106 (total $0.54), stop: end_turn
+round 7: 4 proposals
+round 7  r7c0  score 45.42 (+4.78 vs rule)  | Same graded service-3 rule as the best policy, but queued tasks weigh more in the pressure
+round 7  r7c1  score 45.40 (+4.75 vs rule)  | Continuous version going deeper: below pressure 1.02 never migrate; above it service 3's t
+round 7  r7c2  score 45.36 (+4.71 vs rule)  | Best graded service-3 rule, plus shedding of the service-2 users closest to the edge (thet
+round 7  r7c3  score 45.39 (+4.75 vs rule)  | Different idea, a relief estimate: shedding helps only as far as it removes excess load. G
+  Claude: 39.3s, 8503 in / 4128 out, $0.117 (total $0.66), stop: end_turn
+round 8: 4 proposals
+round 8  r8c0  score 45.40 (+4.75 vs rule)  | Finer and lower graded refinement of the best rule: service 3's threshold steps 0.3 from p
+round 8  r8c1  score 45.44 (+4.79 vs rule)  | Best graded rule, but a service-3 queue on A (backlog of service 3 at least 3) raises serv
+round 8  r8c2  score 45.41 (+4.76 vs rule)  | Different idea, size the shedding to the excess: estimate how many 8-Mb users must leave t
+round 8  r8c3  score 45.44 (+4.79 vs rule)  | Different load model: queued tasks are converted into the Gcycles they need (0.5/0.6/0.8 p
+
+best: r6c0 (Lower and graded refinement of the best rule: service 3's threshold is 0.5 from pressure 1.04, 1.0 from 1.15 and 1.5 above 1.3, so shedding starts a little earlier and goes deeper under heavy load.)
+test return 1137.8 vs rule 1139.3: -1.5 [-11.2, +8.9], wins 45% of episodes; spent $0.66

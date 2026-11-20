@@ -1,0 +1,6 @@
+I'm weighing four policy ideas, starting with the observations: a threshold of 0.5 does best, while 0.0 builds more backlog. The near-zero remote counts look odd, so I'm wondering whether the time-to-edge values get rounded to slot boundaries.
+
+I'm settling on four candidate policies: a constant tweak around 0.25 or 0.75, a backlog-adaptive threshold, a per-service threshold that migrates the heavy service earlier, and a load-based rule that ties the threshold to how many vehicles sit under A.
+
+I'm working out how the threshold should scale with the total backlog, raising it as backlog builds so more work moves to B, and checking whether an average of about 0.52 holds up. Then I'm considering a simpler rule that keeps the threshold at 0.5 when B has enough free capacity and drops it to 0.1 when it doesn't.
+

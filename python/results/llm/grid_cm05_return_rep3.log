@@ -1,0 +1,56 @@
+round 0  rule       score 1254.28
+round 0  const_0.0  score 1180.39
+round 0  const_0.5  score 1235.27
+round 0  const_1.5  score 1165.47
+round 0  const_2.0  score 1093.19
+  Claude: 24.9s, 3204 in / 2375 out, $0.060 (total $0.06), stop: end_turn
+round 1: 4 proposals
+round 1  r1c0  score 1255.42 (+1.14 vs rule)  | Constant theta 1.0, except in the final slot where theta is -1, because a migration then c
+round 1  r1c1  score 1260.79 (+6.50 vs rule)  | Raise theta when A is congested (backlog or many hosted instances) to offload A's compute 
+round 1  r1c2  score 1244.61 (-9.67 vs rule)  | Service-specific thresholds: light service 1 tolerates the 1-hop penalty and needs little 
+round 1  r1c3  score 1261.83 (+7.54 vs rule)  | Direction-specific theta scaled by the neighbour's free compute: migrate early towards nei
+  Claude: 27.4s, 4323 in / 2967 out, $0.077 (total $0.14), stop: end_turn
+round 2: 4 proposals
+round 2  r2c0  score 1266.79 (+12.51 vs rule)  | Combine the two best signals additively: scale theta by the neighbour's free compute (as i
+round 2  r2c1  score 1265.46 (+11.17 vs rule)  | Refine r1c3 with an end-of-episode taper: in the penultimate slot migrate only vehicles al
+round 2  r2c2  score 1259.06 (+4.78 vs rule)  | Reverse of the failed service split: light service 1 tolerates the 1-hop penalty and uses 
+round 2  r2c3  score 1269.35 (+15.06 vs rule)  | Continuous A-load control: theta grows with the number of instances on A relative to its t
+  Claude: 34.1s, 5441 in / 3583 out, $0.093 (total $0.23), stop: end_turn
+round 3: 4 proposals
+round 3  r3c0  score 1271.83 (+17.55 vs rule)  | Refine the best policy (r2c3): keep its continuous A-load shift, use a free-capacity tilt 
+round 3  r3c1  score 1273.79 (+19.51 vs rule)  | Use the neighbour's free compute per instance it will host, counting instances already the
+round 3  r3c2  score 1269.68 (+15.39 vs rule)  | Test a stronger A-load response than r2c3 (steeper slopes on instance count and backlog, w
+round 3  r3c3  score 1272.48 (+18.20 vs rule)  | Measure A's load as compute demand (instances weighted by Gcycles per service) rather than
+  Claude: 31.7s, 6288 in / 3381 out, $0.093 (total $0.32), stop: end_turn
+round 4: 4 proposals
+round 4  r4c0  score 1274.12 (+19.84 vs rule)  | Combine the two best refinements: r3c1's per-instance neighbour room, which counts current
+round 4  r4c1  score 1261.41 (+7.13 vs rule)  | Widen r3c1's room tilt and lower its floor, so that towards a neighbour with almost no com
+round 4  r4c2  score 1273.18 (+18.90 vs rule)  | Make A's congestion shift service-aware: scale the load term by each service's compute sha
+round 4  r4c3  score 1272.72 (+18.44 vs rule)  | Measure A's congestion after this slot's routine departures: subtract instances already ac
+  Claude: 46.8s, 7043 in / 5173 out, $0.132 (total $0.45), stop: end_turn
+round 5: 4 proposals
+round 5  r5c0  score 1272.61 (+18.33 vs rule)  | Narrow r4c0's neighbour-room tilt and raise its floor (theta 0.75 + 0.5*room, clipped to [
+round 5  r5c1  score 1272.90 (+18.62 vs rule)  | Count the neighbour's sharers over a 2-slot horizon (current instances plus those across o
+round 5  r5c2  score 1271.14 (+16.85 vs rule)  | Different formulation: set theta from the relative advantage of the neighbour, its free co
+round 5  r5c3  score 1273.97 (+19.69 vs rule)  | Extend r4c0's end taper by one slot: with three slots left, cap theta at 0.5 so that only 
+  Claude: 61.4s, 7706 in / 6173 out, $0.154 (total $0.61), stop: end_turn
+round 6: 4 proposals
+round 6  r6c0  score 1273.79 (+19.51 vs rule)  | Refine r4c0 by measuring the neighbour's room in compute demand rather than in instances: 
+round 6  r6c1  score 1266.95 (+12.66 vs rule)  | Add a radio-crowding correction to r4c0: when many vehicles are under A's RSUs, uploads ar
+round 6  r6c2  score 1274.46 (+20.18 vs rule)  | Replace r4c0's linear-capped room with a smoothly saturating one (per-instance blocks p ma
+round 6  r6c3  score 1271.78 (+17.50 vs rule)  | New signal on top of r4c0: the share of a neighbour's hosted instances whose vehicle is no
+  Claude: 50.3s, 8527 in / 5191 out, $0.138 (total $0.75), stop: end_turn
+round 7: 4 proposals
+round 7  r7c0  score 1274.30 (+20.02 vs rule)  | Add r5c3's three-slots-left cap (theta at most 0.5) to the current best r6c2, so that late
+round 7  r7c1  score 1274.13 (+19.84 vs rule)  | Make r6c2's A-load response asymmetric: utility falls off sharply once A's compute share p
+round 7  r7c2  score 1274.56 (+20.27 vs rule)  | Test the opposite of r6c1, which lowered theta when A's RSUs were crowded and hurt: gently
+round 7  r7c3  score 1273.93 (+19.65 vs rule)  | Merge r6c2's saturating room with r6c0's demand-weighted sharers: count the neighbour's sh
+  Claude: 44.9s, 9065 in / 4763 out, $0.132 (total $0.88), stop: end_turn
+round 8: 4 proposals
+round 8  r8c0  score 1273.49 (+19.21 vs rule)  | Merge the three latest near-ties into one policy: r6c2's saturating room, r7c1's asymmetri
+round 8  r8c1  score 1273.25 (+18.96 vs rule)  | Interaction instead of addition: scale A's load shift by (0.5 + room). When A is busy, off
+round 8  r8c2  score 1274.31 (+20.03 vs rule)  | Use a new per-service signal: on top of r6c2, raise theta by up to 0.25 for the groups of 
+round 8  r8c3  score 1273.88 (+19.60 vs rule)  | Sharpen the room saturation, using p/(p+5) with a smaller weight of 0.6 and base 0.65. Roo
+
+best: r7c2 (Test the opposite of r6c1, which lowered theta when A's RSUs were crowded and hurt: gently raise theta by the excess of vehicles under A over the typical 31, because crowded radio cells slow A's users and offloading their compute earlier may help them.)
+test return 1287.5 vs rule 1267.1: +20.3 [+16.2, +24.9], wins 100% of episodes; spent $0.88

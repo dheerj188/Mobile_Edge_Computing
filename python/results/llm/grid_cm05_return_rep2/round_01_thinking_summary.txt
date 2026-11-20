@@ -1,0 +1,10 @@
+Lower theta looks better here, since a threshold of 0.5 leaves a backlog of 2.0 because less migration keeps A's compute loaded. I'm sketching a first policy that raises theta when A's load or backlog is high and drops it otherwise, and I'm about to start a second one based on each neighbour's free compute.
+
+I'm weighing a neighbour-aware rule that lowers theta when a neighbour's free compute is low and scales it with free capacity. A second idea is service-dependent: migrate earlier for the heavy service 3 and later for service 1. I'm also considering a late-episode rule that sets theta to -1 near the final slot, since migrating then costs 0.5 with no future benefit.
+
+I'm working through adaptive variants now: setting theta from total backlog or A's load, though backlog only reacts after the fact. I'm also sketching a free-compute rule that interpolates theta between 1.0 and 0.5, and a fixed per-service set of thresholds.
+
+I'm looking at an end-of-episode tweak that sets theta to -1 in the last slots, since migrating there costs 0.5 with little benefit before the episode cuts off. I'm also thinking about combining that with a backlog-based adaptive rule.
+
+I'm settling on four policies to propose: the base rule with an endgame cutoff, a free-compute scaled rule with the same cutoff, a service-specific set of thresholds, and a load-adaptive rule tied to how many instances sit on A, plus a bump when backlog is present.
+

@@ -1,0 +1,12 @@
+I'm settling on four policies to propose, since never-migrating scores 45.31 and the best option, 45.36, is within noise. The reward is measured over a single slot on the rule's states, where candidates with time-to-event under one have already been migrated, so the remaining ones mostly fall in the one-to-two range. I'm also checking what new candidates appear each slot, given that vehicles move about 0.6 to 1.0 km per slot.
+
+I'm checking whether the migration rule's gains hold up: candidates in the rule's states now sit in the zero-to-two slot range, and migrating those under the rule costs 0.5 plus lost utility. I'm weighing whether shedding service 3 under heavy congestion could free enough resources to matter, and I'm considering a few threshold refinements, including one that depends on per-RSU load near the edge.
+
+I'm weighing whether the migration rule could be refined by shedding service 3 when the RSU near the edge is crowded, since bandwidth may be split per RSU. I'm also considering a finer congestion threshold that lowers the cutoff under heavier load.
+
+I'm considering a per-RSU variant that sheds service 3 when the combined load on RSUs 4 and 5 passes about 90 Mb, since those RSUs carry the nearby candidates. I'm also weighing a service-3-specific backlog trigger, and a service-2 cutoff that only applies when backlog and load are both high. Another thought is whether shedding is worth it when there are many candidates, or only when there are few.
+
+I'm now weighing a hybrid pressure rule: shedding service 3 when its share of A's bandwidth, out of the total Mb in use, is high and the total load is also high.
+
+I'm weighing a graded variant for service 3: a stricter cutoff of 1.0 when the pressure metric tops 1.1, easing to 0.5 when it tops 1.0, using the same demand measure as before.
+

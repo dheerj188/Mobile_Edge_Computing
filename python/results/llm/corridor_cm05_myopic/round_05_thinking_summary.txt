@@ -1,0 +1,16 @@
+I'm settling on four policies to propose, and the numbers so far are close: never migrating scores 45.31, the best policy 45.43, so the gain is about 0.1, which is within noise. The candidate states all sit before the 5 km edge, so they only have time-to-event values between 0 and 2.
+
+I'm weighing whether migrating someone with time-to-event under 1 is worth it, since the migrated user gets nothing this slot and the freed resources could help others. Shedding service 3 seems to help a little under congestion, so I'm considering trying it with a higher threshold under high pressure, and maybe service 2 under very high pressure. I also wonder whether service 3 users already have zero utility when delay exceeds 0.5, which would make shedding them cheap.
+
+I'm considering a continuous pressure-based threshold for service 3, plus possibly shedding service 2 at very high pressure. I'm also thinking about targeting service 3 candidates at RSU 5 specifically, since that's where the migrations would come from.
+
+I'm working out a continuous pressure-based threshold for service 3, roughly zero near pressure 1.04 and rising to the cap of 1.5 as pressure climbs. I'm also weighing a variant that adds shedding of service 2 once pressure passes 1.3, and a third that only counts service 3 vehicles at RSU 5 when scaling the threshold.
+
+I'm sketching a third variant that keys the shedding threshold to the local load at RSUs 4 and 5, shedding when global pressure passes about 1.08 at a 0.5 threshold or when local Mb at those RSUs exceeds 95 at a 1.0 threshold.
+
+I'm considering a fourth variant that uses backlog to decide: when queued compute is the bottleneck, shed service 3 since it has the largest cycle demand, and when bandwidth pressure is the issue, do something different.
+
+I'm considering a fourth variant that sheds service 3 only when the number of service 3 vehicles under RSU 5 is high, since that is where the candidates come from. I'm also weighing whether shedding service 1 would help, but it looks costly because that service is light and probably already satisfied.
+
+I'm setting the threshold for service 3 to 1.0 when pressure is above 1.08 and at least two heavy service 3 candidates sit under RSU 5, and to 0.5 when pressure passes 1.15. Otherwise I'm leaving it at -1 so nothing migrates, and I'm going to write the code for that now.
+

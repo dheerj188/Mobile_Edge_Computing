@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm working out four policies, and the observations so far suggest the cheapest move is to migrate as little as possible. Theta at -1 and -0.5 gives the same result, so candidates with a time-to-encounter below -0.5 must be rare, and I'm checking whether vehicles that are already across the boundary are the ones driving that.\n\nMigrating looks like a dead end, since vehicles past the boundary seem to be the only ones with time-to-encounter below -0.5, and those barely move the result. I'm considering whether migrating heavy services whose remote utility is already zero could free compute at no utility cost, but the earlier tests showed a small loss, so I'll set that aside and look for four more varied policies.\n\nI'm weighing a few more candidate policies: one that migrates service-3 vehicles across when per-RSU bandwidth demand is very high, one that sets theta to 0 for service 3 once some RSU gets crowded, and one that only relaxes service 3 when several across vehicles and backlog build up. Those ideas are still loose, so I'll settle on four concrete ones before committing.\n\n",
+ "candidates": [
+  {
+   "idea": "Refine the best (r4c0) by tying the service-3 boost to the busiest RSU of A instead of A's total. Service-3 groups go from -1 at 10 vehicles in the fullest RSU up to 0 at 14, so only already-across heavy instances move, and only when one cell is badly overloaded.",
+   "code": "def policy(s):\n    # Vehicles in the most crowded RSU of A: local overload is what makes users miss the deadline.\n    m = max(sum(r) for r in s['vehicles_A_rsu'])\n    # Boost for service 3: 0 at 10 vehicles, rising to 1 at 14 or more (theta never above 0).\n    boost = min(max((m - 10) / 4.0, 0.0), 1.0)\n    return [(-1.0 + boost) if g['service'] == 3 else -1.0 for g in s['groups']]"
+  },
+  {
+   "idea": "Joint-overload gate: use theta 0 for service-3 groups that have instances across, but only when A has at least 40 vehicles AND some backlog AND 3 or more service-3 instances across in total. Under these conditions freeing 0.8-Gcycle users at once is most likely to rescue other users this slot; otherwise stay at the floor.",
+   "code": "def policy(s):\n    nA = sum(sum(r) for r in s['vehicles_A_rsu'])\n    q = sum(s['backlog'])\n    # Total service-3 instances on A whose vehicle is already in a neighbour zone.\n    across3 = sum(g['across'] for g in s['groups'] if g['service'] == 3)\n    # Migrating pays back only if A is clearly overloaded on all three counts.\n    hot = nA >= 40 and q > 0 and across3 >= 3\n    return [0.0 if (hot and g['service'] == 3 and g['across'] > 0) else -1.0 for g in s['groups']]"
+  },
+  {
+   "idea": "Compute-demand test: estimate A's compute demand as Gcycles over all instances hosted on A. When the remote instances' share of that demand exceeds 30%, use theta 0 for the heavy groups (services 2 and 3) that have across instances; otherwise stay at -1. The trigger is the fraction of compute wasted on users that probably fail, not the raw count of remote users.",
+   "code": "def policy(s):\n    cyc = [0.5, 0.6, 0.8]\n    # Compute demand of all instances hosted on A, weighted by Gcycles.\n    tot = sum(cyc[k] * s['instances_on']['A'][k] for k in range(3))\n    # Compute demand of hosted instances whose vehicle is already across.\n    rem = sum(cyc[g['service'] - 1] * g['across'] for g in s['groups'])\n    share = rem / tot if tot > 0 else 0.0\n    out = []\n    for g in s['groups']:\n        heavy = g['service'] >= 2 and g['across'] > 0\n        out.append(0.0 if (share > 0.3 and heavy) else -1.0)\n    return out"
+  },
+  {
+   "idea": "Different probe on the light service: never migrate services 2 and 3. Use theta 0 for service 1 only when A is extremely crowded (44 or more vehicles), because freeing many cheap remote users might relieve the bandwidth and compute split. This tests whether the case r5c3 left out, crowded slots, behaves differently.",
+   "code": "def policy(s):\n    nA = sum(sum(r) for r in s['vehicles_A_rsu'])\n    out = []\n    for g in s['groups']:\n        # Light across-users move only when A is very crowded; everything else stays at the floor.\n        out.append(0.0 if (g['service'] == 1 and nA >= 44) else -1.0)\n    return out"
+  }
+ ]
+}

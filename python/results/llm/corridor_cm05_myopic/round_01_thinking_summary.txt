@@ -1,0 +1,8 @@
+I'm working out the objective as a one-slot reward on the states the rule covers. There, the candidates are instances on A with time-to-empty under 2, and since the rule migrates anything under 1, the remaining candidates sit roughly in the 1 to 2 range.
+
+I'm weighing whether a lower theta helps here: candidates at these states sit in a tte range of about 0 to 2, so the rule migrates those under 1. Theta of -1 would migrate none, which keeps the vehicle on A with no backhaul penalty and avoids the 0.5 cost and lost utility, so it looks best for this one slot.
+
+I'm settling on theta=0 versus -1 by checking whether any candidates actually sit below zero time-to-empty. Since time-to-empty drops by exactly one slot each step, the candidates at these states probably fall in [0,2), so theta of 0 may migrate nothing and match theta of -1. A slot-to-slot variation in speed could still leave a few with negative values, and I also want to consider whether migrating could free up compute for the others on A.
+
+I'm going to try a few candidate thresholds: a constant of -1, a constant of -0.5, and one that only uses a higher threshold when service 3 is loaded and A is congested. Otherwise, I'm leaning toward -1 by default.
+

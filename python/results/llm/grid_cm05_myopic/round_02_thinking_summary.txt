@@ -1,0 +1,6 @@
+I'm working out the reward for a single time slot: migrating costs 0.5 plus the utility lost in that slot, while freeing up compute helps other vehicles in the same slot. Comparing theta values, -1 comes out best and 0 is nearly the same, with only a 0.06 gap between them. Vehicles whose time-to-exit falls in [-1, 0) migrate at theta 0 but not at -1, and under -1 the vehicles with time-to-exit below -1 are what I'm still looking at.
+
+I'm now asking whether vehicles with time-to-exit below -1 could avoid migration altogether, but they're clipped to -1 and always migrate, so -1 is the floor. Theta 0 might only help by freeing compute when the edge server is overloaded, and that effect looks marginal. I'm weighing a few variants next, like setting one service to 0 and the rest to -1, or conditioning the threshold on backlog.
+
+I'm now listing a few candidate theta policies to test: keeping -1 but switching service 3 to 0 when backlog or heavy load appears, using 0 for everyone once the edge server is very crowded, flipping service 1 to 0 to see if it changes anything, and making theta scale continuously with per-service backlog. Since the results all sit within noise, these are mainly checks rather than expected wins.
+

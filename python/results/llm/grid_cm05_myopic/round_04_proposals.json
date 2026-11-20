@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm settling on four policies, since every observed state scores around 49.15 and the floor at -1 looks best. Migrations cost 0.5 plus downtime, and the rule rarely leaves states where the across-vehicle gap drops below -1, so the threshold choice between -1 and 0 hardly changes anything. The clip at [-1,3] means nothing lower than -1 is reachable, so I'm weighing the four candidates around that floor.\n\nRuling out migration as a way to beat the -1 floor, since the costs seem to dominate. Vehicles with tte under 1 that just entered range are the only ones I'd avoid moving at -1, which is fine.\n\nI'm weighing whether a higher threshold of 0.5 helps when the inside-A crowd is very heavy, and also whether moving in-range vehicles under high load ever pays off. The candidate list is getting repetitive, so I'm trying to find one that actually separates from the baseline.\n\nI'm weighing a few concrete tests next: one that gives service 3 the maximum threshold when its backlog is at least 3, to see whether freeing A's compute pays off under queuing. I'm also considering a graded threshold that rises with A's load beyond about 36 vehicles, capped at a modest value, so the effect scales smoothly instead of switching on abruptly.\n\nI'm going to sketch the last options as concrete tests: a graded threshold for service 3 that rises with A's load past about 36 vehicles, and a per-service estimate that migrates across instances only when the remote users' share of A's compute would leave them failing in groups of four or more.\n\n",
+ "candidates": [
+  {
+   "idea": "Stay at the floor -1, but for service 3 only, raise theta smoothly with the number of vehicles under A, from -1 at 36 vehicles up to +0.5 at 48. This probes whether, in the most crowded slots, freeing a heavy instance (even one just about to leave) pays back its c_mig and lost slot within that slot.",
+   "code": "def policy(s):\n    nA = sum(sum(r) for r in s['vehicles_A_rsu'])\n    # Extra threshold for heavy service, growing with crowding of A (0 until 36 vehicles, 1.5 at 48+).\n    boost = min(max((nA - 36) / 8.0, 0.0), 1.5)\n    out = []\n    for g in s['groups']:\n        out.append(-1.0 + boost if g['service'] == 3 else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Extreme backlog test: keep -1 everywhere, but when A has 3 or more queued tasks of a service, set that service's groups to theta 3. This moves every candidate at once, to see whether the c_backlog saving and the compute freed for others can ever outweigh the migration costs.",
+   "code": "def policy(s):\n    out = []\n    for g in s['groups']:\n        q = s['backlog'][g['service'] - 1]\n        # Only a real queue of this service justifies dumping all its candidates.\n        out.append(3.0 if q >= 3 else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Neighbour-aware variant of the floor. Use theta 0 for a group only if it has at least 2 instances across, its target neighbour has plenty of free compute (60 or more blocks), and A is crowded (40 or more vehicles); otherwise -1. Migration is allowed only where both ends favour it.",
+   "code": "def policy(s):\n    nA = sum(sum(r) for r in s['vehicles_A_rsu'])\n    out = []\n    for g in s['groups']:\n        free = s['free_crb'][g['direction']]\n        # All three conditions must hold before a remote instance is worth moving.\n        ok = g['across'] >= 2 and free >= 60 and nA >= 40\n        out.append(0.0 if ok else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Remote-share test. Count all instances hosted on A whose vehicle is already across. When more than 20% of A's instances are remote, use theta 0 for the service-2 and service-3 groups that have any across instances; otherwise -1. The idea is that heavy remote users waste A's compute when they make up a large share of its load.",
+   "code": "def policy(s):\n    onA = max(sum(s['instances_on']['A']), 1)\n    across = sum(s['leaving'][d]['across'] for d in ['N', 'E', 'S', 'W'])\n    heavy_remote = across / float(onA) > 0.2\n    out = []\n    for g in s['groups']:\n        # Only heavy services, only when remote users are a large share of A's load.\n        if heavy_remote and g['service'] >= 2 and g['across'] > 0:\n            out.append(0.0)\n        else:\n            out.append(-1.0)\n    return out\n"
+  }
+ ]
+}

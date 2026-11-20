@@ -1,0 +1,24 @@
+I need to come up with four policies, since the leading ones are all within noise of each other around 1183. I'm looking for genuinely different ideas. The key thing I'm noticing is that theta in [0,1] decides whether a crossing cohort migrates now or in the next slot, and vehicles whose time-to-event falls below theta are the ones that move.
+
+I'm checking whether a vehicle with time-to-event 0.3 and theta 0.25 would still be served by A this slot and only migrate in the next one. I'm also listing ideas I've already tried and some new candidates: end-of-episode timing, the RSU 5 near-edge cohort, and B's downstream density.
+
+I'm weighing a refinement that combines the r7c3 service-3 slope with the r6c2 offsets, since at normal load that would push service 3 lower. I'm also considering a different angle: weighting backlog by per-service compute demand instead of raw counts, though I suspect allowing theta below zero would mostly just leave crossing vehicles served remotely from A, so that one looks unpromising.
+
+I'm now weighing a few candidate policies: one that combines the earlier offset and slope refinements, and another that tests a lower base theta with the same slopes, since the base value has barely been explored.
+
+I'm weighing a lower-base variant that I'd rather not ignore, but the 0.15 result already looked worse, so I'm leaning toward testing a base near 0.4 instead. Another candidate is to make the threshold depend on how many vehicles sit in RSU 5 versus the cohort just behind them, or to use the next slot's cohort as a lookahead signal. I'm also considering measuring load by the upload demand of users staying on A in RSUs 1 to 4, so theta responds to the demand that remains, and a variant that sums total backlog in Gcycles instead of raw counts.
+
+I'm settling on three candidates to test: a combined refinement of the slope and offset tweaks, a higher base theta of 0.4 with the same slopes, and a variant scaling theta by the upload demand of vehicles staying on A in RSUs 1 to 4.
+
+I'm working out the baseline load for the stay-behind demand idea: roughly 25 vehicles in RSUs 1 to 4 at about 6 Mb each gives a reference demand near 150, with RSU 5 holding the smaller near-edge cohort. Then I'm considering a backlog-and-load interaction where the backlog slope grows with the vehicle count, and a final idea centered on crowding in RSU 6 from B's side.
+
+I'm weighing whether migrating a crossing cohort earlier or later actually changes anything, since each vehicle still goes down for one slot either way. The real difference seems to be whether that vehicle is served by A during the slot before it moves, which would use A's resources.
+
+I'm weighing whether migrating now beats waiting, since that comes down to A's served utility this slot versus B's utility next slot, with B's load from migrated vehicles and background traffic setting the latter. Heavier service 3 suffers more under congestion, so it may be worth moving earlier when A is crowded.
+
+I'm looking at one more candidate based on downstream load: how much B is already carrying from the vehicles in RSUs 6 and 7 that migrated earlier, since that shapes how good B would be for the next slot. I'm also noting that a hard on/off threshold would be a different shape from the smooth version, but the constant 0 and 1 results were both worse, so a continuous middle value still seems more promising.
+
+I'm considering a variant where the backlog response scales with each service's compute demand, so that queued heavier tasks push theta down more, and I'm leaning toward testing that as a small change on top of the earlier refinements.
+
+Next I'm writing the code for the final candidates: a higher base of 0.4, a stay-behind demand term, and a crowding penalty on B-hosted instances.
+

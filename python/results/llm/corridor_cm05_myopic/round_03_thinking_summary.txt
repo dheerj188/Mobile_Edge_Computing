@@ -1,0 +1,6 @@
+I'm weighing four policies against the observed results: never migrating scores 45.31 and the best option 45.36, a gap within noise. Most of the candidates sit before the migration edge, so I'm working out which tte ranges they actually fall in, since the rule already migrates below 1.
+
+I'm checking which vehicles fall in the tte range [0,2) on the rule states, and noting that the constant-0.0 policy matches never-migrating, so no candidates sit below zero. Migrating the [0,1) group looks like it costs roughly 4.66 overall. Shedding service 3 only gains about 0.05, so I'm considering whether a larger threshold under heavy load, perhaps tied to vehicle counts in A's RSUs, could free enough resources to pay off.
+
+I'm sketching four candidate policies: one refining the threshold under strong congestion, one keyed to the count of service-3 instances on RSU A, one shedding service 2 as well or using a demand-weighted load, and a last idea of migrating everyone whose predicted delay is high regardless of tte.
+

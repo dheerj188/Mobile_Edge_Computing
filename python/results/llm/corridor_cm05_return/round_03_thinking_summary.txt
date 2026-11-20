@@ -1,0 +1,20 @@
+I'm working out four candidate policies, and the first is a threshold on time-to-edge: migrate when a vehicle is within theta slots of the edge. Vehicles cover roughly 0.6 to 1.0 km per slot, so a theta of 0.5 triggers migration fairly close to the edge, while a negative theta waits until after the vehicle has passed. Theta 0 seemed to leave a higher backlog, which I'm keeping in mind as I weigh the options.
+
+I'm weighing whether migrating in the second-to-last slot is worth it, since migrating costs about 1.5 in lost utility and the gain depends on how bad remote service is after the vehicle passes the edge. If it's never migrated, the vehicle is served on A and then remotely, so the trade-off looks negative unless remote utility is very low. That makes me doubt that migrating generally pays off, given the cost.
+
+I'm weighing whether to disable migration in the final couple of slots, since with only a few slots left the roughly 1.5 cost of migrating may no longer pay back. That would mean a negative theta near the end, but remote instances also draw on A's compute, which could raise the backlog for other vehicles, so I want to test whether a last-two-slots rule helps, checking how the slot index maps to t at the boundary.
+
+I'm checking the slot-index boundary for the last-two-slots rule, and whether t = i/39 or i/40 changes which slots the cutoff catches. A cutoff near 0.93 should cover the final two slots either way, so I'll test that, and I'm also considering a milder negative theta in the final few slots instead of disabling migration entirely. The per-service load idea looks weaker given the earlier result, so I'm setting it aside for now.
+
+I'm going to try a steeper load-based slope, around 0.12, with a clip range of roughly -0.2 to 1.3, so that theta can go slightly negative when A's load is low. I'm also weighing the vehicle count near the edge and whether migrations clustering in one slot matter, though I'm not sure the downtime affects A's resources the way I'd assumed.
+
+I'm considering a third candidate that leans on vehicle count or a per-service offset relative to the current best, though I'm not convinced it's worth the effort. I'm also wondering whether the road starts empty, since every vehicle begins hosted on A and that would change how early-episode load behaves.
+
+I'm considering whether to use free CRB on B as a signal, migrating earlier when B has plenty of spare compute and later when it's scarce, since the free-compute threshold in the earlier test never triggered, which suggests free CRB is usually well above that level. Then there's a fourth option that counts A's load from vehicles in the RSUs plus the remote instances still drawing on A's compute.
+
+I'm thinking about whether the last-two-slots rule should become a fixed negative threshold, and what the next refinement would look like. I'm also considering an end-of-episode taper over the final few slots, though for now that seems to reduce to the same rule.
+
+Next I'm going to write the code for the per-service threshold variant, scaling the adjustment by both A's load and each service's weight.
+
+
+

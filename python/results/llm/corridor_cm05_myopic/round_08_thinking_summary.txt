@@ -1,0 +1,16 @@
+I'm weighing four policies, but the gains so far are tiny: never migrating gives 45.31 and the best option gives 45.44, which is within noise. Shedding service 3 under high pressure seems to account for about 0.13 of that, so I'm considering whether shedding services 1 or 2 under other conditions might help.
+
+I'm now thinking that the one-slot objective means migrating only adds cost while giving some relief to A's other users, and a migrated vehicle's utility is lost anyway. That makes shedding users with very large delay attractive, since their utility may already be near zero. I'm also wondering which vehicles are at zero utility under congestion, with service 3 at 8 Mb a likely candidate.
+
+I'm weighing whether a more graded shedding threshold, with finer steps between pressure levels, could squeeze out a bit more, and I'm also considering whether scaling the threshold by how many service-3 vehicles sit in the local cell would help, though I've already tried variants of that.
+
+I'm considering pressure computed from service-3 backlog alone, since that would point directly at the compute bottleneck. I'm also wondering whether normalizing pressure by instances on A, rather than vehicles in the RSU, would change anything, though states with distant instances seem unlikely here. Another angle is reasoning from estimated per-user delay: under high pressure, service-3 users probably exceed the 0.5 s limit, so shedding them costs little beyond the migration fee.
+
+I'm settling on three refinements to try: a finer gradation of the shedding thresholds, a trigger that raises the service-3 threshold when its backlog is high, and a rule that sheds service-3 users only when enough of them sit in RSU 5 to cover the excess load.
+
+I'm sketching a threshold that scales with how much load needs to be shed, by estimating the number of service-3 users to remove and dividing that by the service-3 vehicles available in the nearer RSUs.
+
+I'm weighing a finer gradation of the shedding thresholds against a version that starts shedding service 3 at a slightly lower pressure, around 0.98 with a smaller threshold of 0.3, to see whether that squeezes out a bit more.
+
+I'm now weighing a second pressure signal that converts backlog into Gcycles using the service weights, so the load estimate reflects actual compute rather than raw counts.
+

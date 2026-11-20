@@ -1,0 +1,14 @@
+I'm sketching four policy proposals, starting with a refinement of r2c3 that adds the penultimate-step taper and a stronger tilt toward free CRB, since r2c3 currently uses 0.4 while r2c0 uses 0.8.
+
+I'm weighing a tilt of 0.6 with a tuned load coefficient and a penultimate taper borrowed from r2c1. Next I'm considering whether migrations should scale with how much free capacity each neighbour has per instance already on it, since piling onto a neighbour with little room would hurt.
+
+I'm drafting a few more policy variants: one with a stronger load response and a higher backlog weight, and another where migration depends on how much free capacity each neighbour has per instance already hosted.
+
+I'm considering a fourth idea: widening the clipping range on the r2c3 tilt beyond [0.5, 1.5], and possibly reconsidering whether remote serving needs its own handling, though migrations to a remote neighbour already happen whenever theta is positive.
+
+I'm going to keep the candidate set to four, with C1 a refined version of r2c3 using a 0.6 tilt and the penultimate taper. C2 will weigh each neighbour's free capacity per instance already hosted, and C3 will use a stronger load response with a backlog term and a wider clip range. For C4 I'm still deciding between pending inflow to the neighbour within the slot and a time-varying threshold for early episode slots.
+
+I'm settling on C4 as a service-weighted load measure: summing the compute cycles of the instances currently on A, normalised so it lines up with the count-based version. Since that comes out close to the plain instance count, I'll keep it distinct by checking it against the other candidates.
+
+I'm settling the fourth candidate as a compute-weighted load version, with an 0.8 tilt like r2c0 and the penultimate taper.
+

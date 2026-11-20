@@ -1,0 +1,8 @@
+I'm settling on four policies, with the load-adaptive one from round 1 (r1c3) as the strongest starting point. The refinements I'm weighing are tuning its slope, combining it with free capacity per direction, and varying the across-counts per group. I'm also noting that candidates with tte between 0 and 1 were migrated at theta 1, while those already past the threshold always migrate when theta exceeds tte, and that theta 0.5 would cut the ones in the 0.5 to 1 range.
+
+I'm weighing a load measure that counts backlog and vehicles in A, with a small per-direction free-capacity tweak, and also considering whether projected load from pending departures should lower the threshold. I'm also thinking about whether a slightly lower minimum theta could help at low loads, though that feels risky, so I'd rather vary the slope first.
+
+I'm weighing a few refinements to the load-adaptive policy: a steeper ramp that starts from a different point and adds backlog, a free-capacity tilt that lowers the threshold when the neighbour is short on room and raises it when there's plenty, and a projected-load version that counts vehicles in A rather than raw instance totals.
+
+Next I'll add an end-game cutoff around t > 0.93 and then move on to writing the code.
+

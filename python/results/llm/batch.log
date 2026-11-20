@@ -1,0 +1,16 @@
+=== runs/llm/grid_cm05_return_rep2  (16:32)
+stopping: Claude declined (reasoning_extraction): This request was blocked as it seems to violate Anthropic's Terms of Service restrictions on reverse engineering or duplicating model outputs. To learn more, visit https://www.anthropic.com/legal/commercial-terms.
+not restarting: round 5: declined (reasoning_extraction): This request was blocked as it seems to violate Anthropic's Terms of Service restrictions on reverse engineering or duplicating model outputs. To learn more, visit https://www.anthropic.com/legal/commercial-terms.
+=== runs/llm/grid_cm05_return_rep3  (16:34)
+best: r7c2 (Test the opposite of r6c1, which lowered theta when A's RSUs were crowded and hurt: gently raise theta by the excess of vehicles under A over the typical 31, because crowded radio cells slow A's users and offloading their compute earlier may help them.)
+test return 1287.5 vs rule 1267.1: +20.3 [+16.2, +24.9], wins 100% of episodes; spent $0.88
+=== runs/llm/grid_cm05_myopic  (16:40)
+stopping: Claude declined (reasoning_extraction): This request was blocked as it seems to violate Anthropic's Terms of Service restrictions on reverse engineering or duplicating model outputs. To learn more, visit https://www.anthropic.com/legal/commercial-terms.
+not restarting: round 1: declined (reasoning_extraction): This request was blocked as it seems to violate Anthropic's Terms of Service restrictions on reverse engineering or duplicating model outputs. To learn more, visit https://www.anthropic.com/legal/commercial-terms.
+=== runs/llm/corridor_cm05_return  (16:40)
+stopping: Claude declined (reasoning_extraction): This request was blocked as it seems to violate Anthropic's Terms of Service restrictions on reverse engineering or duplicating model outputs. To learn more, visit https://www.anthropic.com/legal/commercial-terms.
+not restarting: round 4: declined (reasoning_extraction): This request was blocked as it seems to violate Anthropic's Terms of Service restrictions on reverse engineering or duplicating model outputs. To learn more, visit https://www.anthropic.com/legal/commercial-terms.
+=== runs/llm/corridor_cm05_myopic  (16:42)
+best: r6c0 (Lower and graded refinement of the best rule: service 3's threshold is 0.5 from pressure 1.04, 1.0 from 1.15 and 1.5 above 1.3, so shedding starts a little earlier and goes deeper under heavy load.)
+test return 1137.8 vs rule 1139.3: -1.5 [-11.2, +8.9], wins 45% of episodes; spent $0.66
+=== batch done (16:46)

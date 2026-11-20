@@ -1,0 +1,6 @@
+I'm working out four policies, and the observations so far suggest the cheapest move is to migrate as little as possible. Theta at -1 and -0.5 gives the same result, so candidates with a time-to-encounter below -0.5 must be rare, and I'm checking whether vehicles that are already across the boundary are the ones driving that.
+
+Migrating looks like a dead end, since vehicles past the boundary seem to be the only ones with time-to-encounter below -0.5, and those barely move the result. I'm considering whether migrating heavy services whose remote utility is already zero could free compute at no utility cost, but the earlier tests showed a small loss, so I'll set that aside and look for four more varied policies.
+
+I'm weighing a few more candidate policies: one that migrates service-3 vehicles across when per-RSU bandwidth demand is very high, one that sets theta to 0 for service 3 once some RSU gets crowded, and one that only relaxes service 3 when several across vehicles and backlog build up. Those ideas are still loose, so I'll settle on four concrete ones before committing.
+

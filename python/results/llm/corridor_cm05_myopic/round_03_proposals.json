@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm weighing four policies against the observed results: never migrating scores 45.31 and the best option 45.36, a gap within noise. Most of the candidates sit before the migration edge, so I'm working out which tte ranges they actually fall in, since the rule already migrates below 1.\n\nI'm checking which vehicles fall in the tte range [0,2) on the rule states, and noting that the constant-0.0 policy matches never-migrating, so no candidates sit below zero. Migrating the [0,1) group looks like it costs roughly 4.66 overall. Shedding service 3 only gains about 0.05, so I'm considering whether a larger threshold under heavy load, perhaps tied to vehicle counts in A's RSUs, could free enough resources to pay off.\n\nI'm sketching four candidate policies: one refining the threshold under strong congestion, one keyed to the count of service-3 instances on RSU A, one shedding service 2 as well or using a demand-weighted load, and a last idea of migrating everyone whose predicted delay is high regardless of tte.\n\n",
+ "candidates": [
+  {
+   "idea": "Two-tier refinement of the best rule: shed near-edge service-3 users (theta 1.0) under strong congestion (A hosts more than 36 instances or more than 6 queued tasks), shed all service-3 candidates (theta 2.0) under extreme congestion, and never migrate otherwise.",
+   "code": "def policy(s):\n    on_a = sum(s['instances_on']['A'])\n    backlog = sum(s['backlog'])\n    # Extreme load: heavy users near the edge are likely violating anyway, so shedding all of them frees the most.\n    if on_a > 39 or backlog > 9:\n        th3 = 2.0\n    elif on_a > 36 or backlog > 6:\n        th3 = 1.0\n    else:\n        th3 = -1.0\n    out = []\n    for g in s['groups']:\n        out.append(th3 if g['service'] == 3 else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Use a demand-weighted load on A (upload Mb plus compute per vehicle under RSUs 1-5) instead of raw counts, and shed service-3 near-edge users only when this load is well above typical.",
+   "code": "def policy(s):\n    mb = [4.0, 6.0, 8.0]\n    gc = [0.5, 0.6, 0.8]\n    load_mb = 0.0\n    load_gc = 0.0\n    for r in range(5):\n        for k in range(3):\n            load_mb += mb[k] * s['vehicles_rsu'][r][k]\n            load_gc += gc[k] * s['vehicles_rsu'][r][k]\n    # Typical: about 31 vehicles averaging 6 Mb / 0.63 Gcycles, so about 186 Mb and 19.5 Gcycles.\n    pressure = max(load_mb / 186.0, load_gc / 19.5) + sum(s['backlog']) / 20.0\n    out = []\n    for g in s['groups']:\n        if g['service'] == 3 and pressure > 1.15:\n            out.append(1.0)\n        else:\n            out.append(-1.0)\n    return out\n"
+  },
+  {
+   "idea": "Shed by service mix: when service-3 instances crowd A (more than 12 hosted) and A is busy, migrate their near-edge users, because they dominate the bandwidth share; never migrate lighter services.",
+   "code": "def policy(s):\n    a = s['instances_on']['A']\n    on_a = sum(a)\n    busy = on_a > 33 or sum(s['backlog']) > 4\n    out = []\n    for g in s['groups']:\n        k = g['service']\n        if k == 3 and busy and a[2] > 12:\n            out.append(1.0)  # many heavy users: removing one helps the marginal others\n        else:\n            out.append(-1.0)\n    return out\n"
+  },
+  {
+   "idea": "Different idea: also shed service 2 under extreme congestion, only for candidates closest to the edge (theta 0.3), while service 3 follows the best rule; this tests whether medium users help when A is very overloaded.",
+   "code": "def policy(s):\n    on_a = sum(s['instances_on']['A'])\n    backlog = sum(s['backlog'])\n    strong = on_a > 36 or backlog > 6\n    extreme = on_a > 40 or backlog > 10\n    out = []\n    for g in s['groups']:\n        k = g['service']\n        if k == 3 and strong:\n            out.append(1.0)\n        elif k == 2 and extreme:\n            out.append(0.3)  # only the medium users nearest the edge, and only when A is swamped\n        else:\n            out.append(-1.0)\n    return out\n"
+  }
+ ]
+}

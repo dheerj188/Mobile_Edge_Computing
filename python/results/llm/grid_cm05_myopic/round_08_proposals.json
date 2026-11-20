@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm checking whether any candidates fall in the narrow window just below zero, since the landscape looks flat at the floor. Under the rule's states, migration should clear almost everything with tte under 1, so only vehicles that just appeared would still be sitting in that range.\n\nI'm weighing whether any migration could beat the floor, and the reasoning so far says it can't: migrating costs a penalty plus lost utility, and the freed resources don't clearly repay that. So I'm going to try other ideas, like migrating service 3 candidates only when backlog is high, though backlog has rarely been high in past tests.\n\nI'm going to try a few probes for small gains, such as boosting service 3 migration when A is crowded, extending the existing rule to more services, or weighting load by bandwidth. Expectations are low, since the crowded regime rarely happens, and I'll just write the code using the max RSU because the direction-to-RSU mapping isn't known.\n\n",
+ "candidates": [
+  {
+   "idea": "Refine r4c0 with a steeper and higher crowding boost for service 3 only. Theta goes from -1 at 40 vehicles under A to +1 at 48, so that in the rare extreme slots even heavy instances less than one slot from the edge are freed, testing whether a stronger push pays in those slots.",
+   "code": "def policy(s):\n    nA = sum(sum(r) for r in s['vehicles_A_rsu'])\n    # Service-3 boost: 0 below 40 vehicles, up to 2.0 (theta +1) at 48+.\n    boost = min(max((nA - 40) / 4.0, 0.0), 2.0)\n    out = []\n    for g in s['groups']:\n        out.append(-1.0 + boost if g['service'] == 3 else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Upload-bandwidth load test: weight A's hosted instances by upload size (4/6/8 Mb). Raise theta for services 2 and 3 from -1 to +0.5 as that weighted load goes from 200 to 260 Mb, since bandwidth rather than compute may be the binding resource in crowded slots.",
+   "code": "def policy(s):\n    inst = s['instances_on']['A']\n    # Upload demand hosted on A, in Mb.\n    mb = 4.0 * inst[0] + 6.0 * inst[1] + 8.0 * inst[2]\n    boost = min(max((mb - 200.0) / 40.0, 0.0), 1.5)\n    out = []\n    for g in s['groups']:\n        out.append(-1.0 + boost if g['service'] >= 2 else -1.0)\n    return out\n"
+  },
+  {
+   "idea": "Hotspot-cell probe: when the fullest RSU of A carries 13 or more vehicles, use theta 1 for service-3 groups that have candidates within one slot of the edge, so heavy users leaving soon stop competing for that saturated cell; otherwise stay at the floor -1.",
+   "code": "def policy(s):\n    # Vehicles in A's busiest RSU.\n    peak = max(sum(r) for r in s['vehicles_A_rsu'])\n    out = []\n    for g in s['groups']:\n        if g['service'] == 3 and peak >= 13 and g['within_1'] > 0:\n            out.append(1.0)\n        else:\n            out.append(-1.0)\n    return out\n"
+  },
+  {
+   "idea": "Combined-stress gate: use theta 1 for every heavy group (services 2 and 3) only when A has 42 or more vehicles AND a total backlog of 2 or more tasks, the slots where A is both crowded and queueing. Otherwise keep the floor -1 that no rule has beaten so far.",
+   "code": "def policy(s):\n    nA = sum(sum(r) for r in s['vehicles_A_rsu'])\n    q = sum(s['backlog'])\n    # Both crowding and queueing must be present before any pre-emptive move.\n    stressed = nA >= 42 and q >= 2\n    out = []\n    for g in s['groups']:\n        out.append(1.0 if stressed and g['service'] >= 2 else -1.0)\n    return out\n"
+  }
+ ]
+}

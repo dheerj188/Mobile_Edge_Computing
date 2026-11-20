@@ -1,0 +1,14 @@
+I need four policies, and the current leaders are all within noise around 1279, so I want some fresh ideas. Lowering the target to 28 might help, since 33 already did worse than 30. I'm also considering whether the free-CRB tilt should depend on how many instances each neighbour hosts relative to its free capacity.
+
+I'm weighing whether migrations should only happen across zones when the expected gain outweighs the cost, and I'm considering a stricter cutoff near the end of the episode, since a migration there costs more than it can earn back.
+
+I'm thinking about a few candidate probes: a lower target of 28, since 33 did worse than 30, and a version that holds off voluntary migrations in the final slots, with stricter rules in the last three and a looser one just before.
+
+I'm also considering a different direction: capping how many migrations happen per slot, since each one costs a slot, though per-group thresholds can't enforce an exact count. Targeted shedding in one direction already did worse, so I'm leaning toward leaving that alone and keeping across-zone instances on the always-migrate path.
+
+I'm considering a hard rule: when a neighbour has fewer than 10 free units, hold service-1 and service-2 instances that sit across the boundary on the current zone, unless that zone is already over target, since the neighbour would give them poor compute anyway. Then I'm sketching two policy variants to propose, both built on the current leader, with one changing the target to 28 and the other adding an end-of-episode hold for the final few slots.
+
+I'm now weighing a last-slot cutoff that disables voluntary migrations once t passes about 0.92, and I'm thinking about a congestion hold where a nearly full neighbour, under 15 free units, makes services 1 and 2 stay put unless the zone is over target. I'm also considering a looser excess threshold for service 1, or weighting excess by per-service backlog.
+
+I'm going to base the next variant on the current leader and try a wider hold for service 1, with a stronger theta of -0.5 kicking in at an excess of -2 instead of -4, to see how much the remote-hold strength matters. Then I'll write the code.
+

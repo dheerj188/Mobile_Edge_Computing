@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm working out that the objective is one-slot reward on the rule's states, and since migrating costs immediately and loses utility, a floor of -1 looks nearly optimal. Everything sits around 49.15 and the differences look like noise, so I need new ideas. Under one-slot reward, migrating a candidate costs 0.5 plus its utility, though the gain is freeing A's compute and cutting the backlog, and remote vehicles across will probably get no utility anyway.\n\nMigrating them still costs 0.5, but the freed compute doesn't seem to cover that. At theta -1, anything with tte below -1 is forced to migrate, so I'm wondering if those are the only cases that actually matter here.\n\nI'm now sketching a few alternative policies: a steeper boost for across-instance migrations of services 2 and 3, and threshold changes keyed to how many vehicles are crossing. I'm also considering a mean-field estimate of per-vehicle compute load, raising theta when the weighted load on A gets heavy, though that looks a lot like the crowding rule I already tried.\n\nI'm weighing a few alternatives: a direction-specific threshold of 0 only where the across count is large relative to the within counts, and the possibility that -1 is simply the effective floor since the action range clips there.\n\n",
+ "candidates": [
+  {
+   "idea": "Refine the best (r4c0): keep the floor -1, but for services 2 and 3 raise theta toward 0 (never above, so only already-across instances move) as the compute-weighted load on A grows. Load counts instances hosted on A weighted by Gcycles (0.5/0.6/0.8), and the ramp runs from 22 to 30 weighted units.",
+   "code": "def policy(s):\n    inst = s['instances_on']['A']\n    # Compute-weighted load of A's hosted instances (Gcycles per service).\n    load = 0.5 * inst[0] + 0.6 * inst[1] + 0.8 * inst[2]\n    # 0 below 22 units, rising to 1 at 30 units.\n    boost = min(max((load - 22.0) / 8.0, 0.0), 1.0)\n    out = []\n    for g in s['groups']:\n        out.append(-1.0 + boost if g['service'] >= 2 else -1.0)\n    return out"
+  },
+  {
+   "idea": "Neighbour-capacity veto test: stay at the floor -1. Use theta 0 for a heavy-service group only when it has across instances, its target neighbour has at least 70 free blocks, and A's same-service backlog is positive. Each condition is a necessary piece of a same-slot payback.",
+   "code": "def policy(s):\n    out = []\n    for g in s['groups']:\n        k = g['service']\n        free = s['free_crb'][g['direction']]\n        q = s['backlog'][k - 1]\n        # Only move remote heavy users when A is queueing that service and the target has room.\n        if k >= 2 and g['across'] > 0 and free >= 70 and q > 0:\n            out.append(0.0)\n        else:\n            out.append(-1.0)\n    return out"
+  },
+  {
+   "idea": "Remote-heavy congestion test: count across instances of services 2 and 3 over all groups. Only when there are 5 or more such instances does freeing them together plausibly pay back c_mig, and then those groups use theta 0; everything else stays at -1.",
+   "code": "def policy(s):\n    # Heavy remote users still on A, summed over all directions.\n    heavy_across = sum(g['across'] for g in s['groups'] if g['service'] >= 2)\n    out = []\n    for g in s['groups']:\n        if g['service'] >= 2 and heavy_across >= 5:\n            out.append(0.0)\n        else:\n            out.append(-1.0)\n    return out"
+  },
+  {
+   "idea": "Opposite probe on the light service: keep services 2 and 3 at the floor -1. Let service 1 migrate at theta 0 only when A is uncrowded (30 or fewer vehicles and no backlog), testing whether cheap migrations are harmless when A has spare capacity.",
+   "code": "def policy(s):\n    nA = sum(sum(r) for r in s['vehicles_A_rsu'])\n    calm = nA <= 30 and sum(s['backlog']) == 0\n    out = []\n    for g in s['groups']:\n        # Light service moves early only when A is calm; otherwise floor.\n        out.append(0.0 if (g['service'] == 1 and calm) else -1.0)\n    return out"
+  }
+ ]
+}

@@ -1,0 +1,24 @@
+I'm going to propose four policies, since the current top ones all sit within noise of each other around +22 to +25. One idea is to refine the r4c0 setup by tuning its target, maybe making it depend on how much free compute there is. Another is to vary theta per group based on what services each group contains, shedding the heavy services first, though that was already tried as r2c3 and lost. I'm also considering a theta for candidates that are already across.
+
+I'm weighing whether a negative theta could help for vehicles that have just crossed into another zone, since delaying their migration by a fraction of a slot might keep a light service on its current zone with a small hop penalty. I'm doubting it's worth much, because zone-to-zone re-entry looks rare and a hop usually costs the utility outright.
+
+I'm weighing whether a lighter-load zone might be worth considering for vehicles that just crossed, but I'm unsure how far they travel into neighbouring zones before exiting, which decides whether migrating them is wasteful.
+
+I'm considering a neighbour-capacity measure that divides each neighbour's free compute by the instances already there plus my candidates, since a neighbour with little free compute per instance would make migrating there costlier. Backlog seems a weak signal at 0.02 per task, so it may only matter as a sign of overload. I'm also wondering whether episode-start conditions, when instance counts may be low, would change which policy works best.
+
+I'm sketching out the three remaining candidates: a graded target combined with the r4c0 tilt and a 0.3 floor when clearly under capacity, a tilt keyed to free compute per instance on the neighbour zone, and a slightly negative theta for light service-1 groups when A has strong spare capacity, though that one may be risky.
+
+I'm now looking at whether the bandwidth each RSU gives out depends on how many of A's vehicles sit on it, as a possible congestion signal for a fourth policy.
+
+I'm checking whether the bandwidth per RSU might matter, but migrating to a neighbour zone doesn't change which RSU serves the vehicle, so that idea is a dead end. For the last candidate, I'm considering a two-slot lookahead that counts how many vehicles will leave A and how many are returning, to decide whether to hold off on migrating.
+
+I'm now combining the two remaining ideas: a lookahead that projects how many instances A will have two slots out, and a late-episode adjustment that lowers the migration threshold as the episode nears its end. I'm sketching the code for that policy, starting with how the instance count and the across-zone candidates are tallied.
+
+I'm sketching the next policy variant, building the excess projection and the target-based theta tiers, and I'm considering a per-instance room tilt on the neighbour zone with a lower theta when room is tight.
+
+I'm settling on a negative theta of -0.3 for service-1 groups when A has clear spare capacity, so light vehicles that just crossed can stay on A a little longer.
+
+I'm projecting A's instance count two slots ahead, and I'm weighing whether to hold off on migrating when that projection comes in under target.
+
+I'm working out the effective excess as excess1 unless the two-slot projection shows A dropping below target, in which case I'd ease it by two. I'm also thinking about tapering theta late in the episode, capping it at 0.5 once the slot passes about 0.92 of the way through.
+

@@ -1,0 +1,28 @@
+I'm looking for four policy ideas since the plateau sits around +19 to +20. One option is to use group-level information, focusing on the "within_1_to_2" candidates and how clipping theta to [0.5, 1.5] moves some of them, though only group bins are visible rather than individual tte values. I'm also considering direction-specific policies for vehicles that are "across."
+
+I'm weighing a third idea: lowering theta for large batches sent to one neighbour so the zone doesn't get flooded, though some of that is already handled through the sharers. A fourth idea is to look at the load on A relative to its remaining users, since upload time depends on how A's bandwidth is split. Remote users served by A from neighbouring zones may be eating those resources and likely failing, so counting them could matter. Across vehicles get migrated regardless, because theta is at least 0.5.
+
+I'm working through further policy refinements, like tuning the load slope and trying a different center for the threshold. I'm also checking whether forced migrations from the within_1_to_2 group could be anticipated, though the earlier static service split didn't help, and I'm considering whether a later taper is worth testing.
+
+I'm considering a refinement where the room term scales with free compute relative to the Gcycles demand of instances already on the host, plus the candidate's own load. I'm also wondering whether a lower centre around 0.65 with a load term would do better, since the best setting so far had a lower mean theta. Finally, I'm noting that a large count of vehicles already across and hosted on A could be using up its compute.
+
+I'm weighing a budget on migrations per slot to spread out pre-emptive moves, though spreading doesn't really cut the count since each vehicle still pays the down-slot cost. I'm also thinking that if A's per-user compute is ample because few users sit on it, keeping vehicles there makes sense, which the load term already captures. Finally, I'm considering whether the RSU-level vehicle counts matter for bandwidth.
+
+I'm settling on two concrete variants of the neighbour-room idea: one weighting the shared sharers by their Gcycles demand, and another that also folds in the load from remote-served users.
+
+I'm weighing a load-dependent threshold that responds differently when A is lightly versus heavily loaded, and I'm also considering whether vehicles in a neighbouring zone that aren't hosted on that zone are being served remotely from A or from another neighbour.
+
+I'm now weighing whether the neighbour room term should weight each sharer by its Gcycles demand, and I'm thinking about how a crowded neighbour's free compute would be scaled against that demand.
+
+I'm now weighing a second variant where the neighbour room is scaled by the candidate's own cycles, so heavier services only move to roomier neighbours, and I'm considering whether crowding on A's side, through the total vehicle count, should also shape when pre-emptive moves are worth making.
+
+I'm weighing a variant that adds a crowding penalty on the radio side, subtracting a term tied to how many vehicles sit in A beyond 31, since a congested upload could push remote-served users past their delay limit. The tension is that vehicle count also feeds the compute load, so I'd be combining two signals that pull in opposite directions. I'll test it anyway as a deliberately different option.
+
+I'm thinking about a group-size-aware variant that would count arrivals from the within_1_to_2 group when the threshold is above 1, and I'm also looking at using the "across" vehicles' remote load on A's compute, though those always migrate anyway. I'm also starting to consider whether A's per-user compute, after accounting for departures, should drive the threshold.
+
+I'm sketching a smoother version of the neighbour-room term, using a saturating curve so the threshold moves less abruptly as free compute grows. That would put the threshold near 1.08 at a room value of 15, compared with 1.3 for the current variant.
+
+I'm considering a fifth candidate that scores a direction-specific signal: comparing a neighbour's hosted instances against the vehicles currently in its zone, since a gap would suggest vehicles returning or turning away, making pre-emptive moves riskier and pointing toward a lower threshold.
+
+I'm settling on four variants for the final set: a Gcycle-weighted neighbour room term, a radio-crowding offset, a saturating shape for the room term, and a returner ratio that lowers theta when a neighbour's hosted instances aren't matched by vehicles in its zone. The returner ratio is the novel signal, and I'd build it on the current best variant.
+
