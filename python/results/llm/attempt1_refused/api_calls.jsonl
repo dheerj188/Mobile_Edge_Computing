@@ -1,0 +1,5 @@
+{"time": "16:21:06", "seconds": 6.5, "model": "claude-opus-5-5", "request_id": null, "stop_reason": "refusal", "input_tokens": 3255, "output_tokens": 368, "cost_usd": 0.0204, "spent_usd": 0.0204}
+{"time": "16:21:12", "seconds": 5.8, "model": "claude-opus-5-5", "request_id": null, "stop_reason": "refusal", "input_tokens": 3255, "output_tokens": 412, "cost_usd": 0.0213, "spent_usd": 0.0416}
+{"time": "16:21:20", "seconds": 8.3, "model": "claude-opus-5-5", "request_id": null, "stop_reason": "refusal", "input_tokens": 3255, "output_tokens": 618, "cost_usd": 0.0254, "spent_usd": 0.067}
+{"time": "16:21:28", "seconds": 7.4, "model": "claude-opus-5-5", "request_id": null, "stop_reason": "refusal", "input_tokens": 3255, "output_tokens": 550, "cost_usd": 0.024, "spent_usd": 0.091}
+{"time": "16:21:40", "seconds": 12.2, "model": "claude-opus-5-5", "request_id": null, "stop_reason": "refusal", "input_tokens": 3255, "output_tokens": 1006, "cost_usd": 0.0331, "spent_usd": 0.1242}

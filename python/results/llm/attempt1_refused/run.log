@@ -1,0 +1,15 @@
+round 0  rule       score 1254.28
+round 0  const_0.0  score 1180.39
+round 0  const_0.5  score 1235.27
+round 0  const_1.5  score 1165.47
+round 0  const_2.0  score 1093.19
+  Claude: 6.5s, 3255 in / 368 out, $0.020 (total $0.02), stop: refusal
+round 1: 
+  Claude: 5.8s, 3255 in / 412 out, $0.021 (total $0.04), stop: refusal
+round 2: 
+  Claude: 8.3s, 3255 in / 618 out, $0.025 (total $0.07), stop: refusal
+round 3: 
+  Claude: 7.4s, 3255 in / 550 out, $0.024 (total $0.09), stop: refusal
+round 4: 
+  Claude: 12.2s, 3255 in / 1006 out, $0.033 (total $0.12), stop: refusal
+round 5: 

@@ -1,0 +1,34 @@
+I'm going to propose four policies, but the top candidates all fall within noise around 20 ± 2.4, so I need fresh ideas. One idea is to use group-level counts of across versus within candidates, since a group with many remote candidates may be the ones consuming the shared capacity, and that could suggest a per-group threshold. I also notice the across candidates always seem to migrate, because the minimum theta of 0.2 is above zero.
+
+I'm sketching a few more candidate policies: one that reacts to how many vehicles in a group are already across, one that considers turn risk near the edge, and one that tries to limit migrations when the neighbouring zone is congested. I'm also weighing whether the remote pile-up per direction could be the signal worth tracking.
+
+I'm weighing a few more angles: whether the remote pile-up should set a per-group threshold, whether neighbour headroom per service matters (a heavy service may need more blocks, though a similar attempt did worse), and whether the shift should weight pure instance counts on A instead.
+
+I'm still weighing whether a hop-aware view helps, since a vehicle predicted to cross into one neighbour zone could turn into another, and forced migrations from pre-crossing candidates may be worth tracking. Lowering the threshold would cut forced migrations but leave vehicles remote longer, so I'm also checking how the RSU-level counts per quadrant could inform that trade-off.
+
+I'm weighing whether the load A will actually carry after this slot should be estimated by netting out the vehicles that are likely to depart, rather than using the raw instance count. Departures from the candidates with low time-to-exit would reduce that load, though I'm not sure the signal is worth the extra complexity.
+
+I'm testing a load measure that subtracts the vehicles already across and the ones about to reach the edge from the instance count on A, centred near 30. I'm also considering a nonlinear threshold that pushes theta lower more sharply when headroom gets tight, and I'm planning to build out four policies around these ideas.
+
+I'm weighing a fourth option: a per-group burst cap that limits tte 1-2 candidates when a group's count is large against the neighbour's room, and a late-episode discount on pre-crossing vehicles, though the earlier tapering test looked like noise. I'm also starting to think about the direction-level cross-traffic, where vehicles hosted on a neighbour return to A.
+
+I'm considering whether the load on A could be judged by what it will still carry after this slot's departures, and whether a direction-specific pressure signal might help.
+
+I'm planning out the next few policies: one that projects A's load after this slot's committed migrations, and another that softly counts imminent arrivals from the group's own candidates when judging neighbour headroom. I'm also considering a third that would choose theta from a small set of discrete values by marginal value.
+
+I'm considering a backlog trigger for each service: if a service has pending backlog, the groups serving it would raise their threshold, though an earlier neighbour-hop cost idea showed returning vehicles pay the same single hop as remote ones, so migrating early is only risky for turns. I'm also weighing a group-level signal, using how many of a group's candidates are 1 to 2 slots from the edge relative to those 1 slot away, to spread migrations over time.
+
+Next I'm trying a third idea: a "compute share" measure, estimating each user's compute on A from the Gcycle-weighted instance load, and comparing that with the neighbour's free capacity per user.
+
+I'm sketching a fourth structure that compares the neighbour's per-user share of compute against A's, using a Gcycle-weighted load and the free blocks on each side. The idea is to set theta from the log of that ratio, so vehicles migrate early when the neighbour offers more per user, with backlog adding a small adjustment. I'm treating it as a speculative alternative and will refine the fourth policy around it.
+
+I'm settling on a fourth option: keep the projected-load centring around 33 for the blend, but end the pre-crossing cutoff a few slots earlier and cap theta at 1.0 for slots 34 to 37. I'll also try a per-direction count of A-hosted vehicles heading toward the neighbour, though that one feels speculative.
+
+I'm switching to a late-episode variant: capping theta at 1.0 for slots 35 to 37, and possibly adjusting the headroom scale. Next I'm writing the code for the first policy.
+
+Next I'm writing out the second variant, which adds half the weight of the within-one-slot departures to the neighbour's user count, and the third, a ratio-based policy that compares per-user compute shares between A and the neighbour.
+
+I'm working out a neighbour-versus-A share comparison: free capacity divided by the projected users on the neighbour, against A's per-user share, then taking the log of that ratio to set theta. A's capacity is unknown, so I'm only using the comparison relatively.
+
+I'm thinking about a fourth variant that raises the headroom weight across a wider range, rather than only tapering theta late in the episode.
+

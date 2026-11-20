@@ -1,0 +1,56 @@
+round 0  rule       score 1254.28
+round 0  const_0.0  score 1180.39
+round 0  const_0.5  score 1235.27
+round 0  const_1.5  score 1165.47
+round 0  const_2.0  score 1093.19
+  Claude: 26.7s, 3204 in / 2428 out, $0.061 (total $0.06), stop: end_turn
+round 1: 4 proposals
+round 1  r1c0  score 1256.86 (+2.58 vs rule)  | Keep theta 1.0 but stop migrating in the last two slots. There a migration costs c_mig plu
+round 1  r1c1  score 1248.90 (-5.38 vs rule)  | Use a different threshold per service. Light service 1 tolerates the extra hop from A, so 
+round 1  r1c2  score 1256.10 (+1.82 vs rule)  | Adapt theta to A's load. More vehicles under A or a compute backlog push theta above 1 to 
+round 1  r1c3  score 1264.63 (+10.34 vs rule)  | Scale each direction's threshold by how much compute that neighbour has free for us. Migra
+  Claude: 21.5s, 4352 in / 2177 out, $0.061 (total $0.12), stop: end_turn
+round 2: 4 proposals
+round 2  r2c0  score 1263.49 (+9.20 vs rule)  | Refine r1c3 with a wider range keyed to neighbour headroom. Theta runs from 0.4 for a cong
+round 2  r2c1  score 1265.29 (+11.00 vs rule)  | Scale theta by the free compute per instance already hosted on that neighbour rather than 
+round 2  r2c2  score 1267.47 (+13.19 vs rule)  | Keep r1c3's neighbour-headroom scaling and add a small shift for A's own pressure: a crowd
+round 2  r2c3  score 1263.51 (+9.23 vs rule)  | Taper migrations toward the episode end instead of a hard cutoff. Few remaining slots give
+  Claude: 32.4s, 5283 in / 3239 out, $0.086 (total $0.21), stop: end_turn
+round 3: 4 proposals
+round 3  r3c0  score 1273.49 (+19.21 vs rule)  | Refine the top two by blending r1c3's raw free-block headroom with r2c1's free-blocks-per-
+round 3  r3c1  score 1261.56 (+7.28 vs rule)  | Count headroom per instance after this slot's arrivals: divide free blocks by the instance
+round 3  r3c2  score 1260.13 (+5.85 vs rule)  | Make headroom service-aware: a heavy service needs more compute blocks to meet the delay l
+round 3  r3c3  score 1271.63 (+17.35 vs rule)  | Measure A's pressure by the compute demand of the instances it hosts (instances weighted b
+  Claude: 28.9s, 6180 in / 3206 out, $0.089 (total $0.30), stop: end_turn
+round 4: 4 proposals
+round 4  r4c0  score 1273.93 (+19.65 vs rule)  | Refine r3c0 by measuring A's pressure as the average of two signals: vehicle crowding (r3c
+round 4  r4c1  score 1274.44 (+20.15 vs rule)  | Keep r3c0's structure but react more strongly to A's pressure. The shift is 0.25 for crowd
+round 4  r4c2  score 1273.34 (+19.06 vs rule)  | Make A's pressure shift service-aware. Each group's shift is scaled by its service's Gcycl
+round 4  r4c3  score 1273.01 (+18.73 vs rule)  | Use r3c0 as the base and add two safeguards. When a neighbour is nearly saturated (under 2
+  Claude: 31.9s, 7336 in / 3513 out, $0.100 (total $0.40), stop: end_turn
+round 5: 4 proposals
+round 5  r5c0  score 1274.38 (+20.09 vs rule)  | Continue the trend from r3c0 to r4c1, where a stronger reaction to A's pressure scored hig
+round 5  r5c1  score 1274.19 (+19.91 vs rule)  | Make A's pressure interact with neighbour headroom: scale r4c1's shift by (0.5 + headroom)
+round 5  r5c2  score 1273.17 (+18.88 vs rule)  | Test the reverse of r1c1's per-service offsets on top of r4c1. A light service 1 instance 
+round 5  r5c3  score 1274.55 (+20.26 vs rule)  | Measure per-instance headroom against projected neighbour load. Our vehicles already in zo
+  Claude: 47.3s, 7856 in / 4695 out, $0.125 (total $0.52), stop: end_turn
+round 6: 4 proposals
+round 6  r6c0  score 1274.50 (+20.21 vs rule)  | Keep r5c3 but make the end-of-episode rule two-stage. In the very last slot nothing migrat
+round 6  r6c1  score 1271.97 (+17.68 vs rule)  | Make r5c3's response to A's crowding asymmetric. A crowded A raises theta strongly (0.35),
+round 6  r6c2  score 1273.07 (+18.78 vs rule)  | Combine r5c3's two headroom views by geometric mean instead of the arithmetic mean. A neig
+round 6  r6c3  score 1275.89 (+21.60 vs rule)  | Measure A's pressure by the instances A actually serves (instances_on A, which includes re
+  Claude: 67.4s, 8651 in / 6446 out, $0.164 (total $0.69), stop: end_turn
+round 7: 4 proposals
+round 7  r7c0  score 1276.39 (+22.10 vs rule)  | Refine r6c3 by measuring A's pressure on the load A will still carry after this slot. Inst
+round 7  r7c1  score 1276.25 (+21.96 vs rule)  | Refine r6c3's neighbour headroom by adding half of the A-hosted vehicles about to cross in
+round 7  r7c2  score 1261.82 (+7.54 vs rule)  | Use a different structure: compare the compute share a migrated instance would get on neig
+round 7  r7c3  score 1277.29 (+23.01 vs rule)  | Test whether r6c3 under-uses the neighbour-headroom signal by widening its range: theta ru
+  Claude: 59.6s, 9397 in / 6143 out, $0.160 (total $0.85), stop: end_turn
+round 8: 4 proposals
+round 8  r8c0  score 1276.69 (+22.41 vs rule)  | Combine the two strongest refinements. Keep r7c3's wider headroom range (theta 0.4 to 1.2)
+round 8  r8c1  score 1276.69 (+22.41 vs rule)  | Continue r7c3's widening trend to see whether the headroom signal still has unused range. 
+round 8  r8c2  score 1276.81 (+22.53 vs rule)  | Stack all three round-7 refinements on r6c3: r7c3's wide headroom range, r7c0's A load aft
+round 8  r8c3  score 1275.49 (+21.20 vs rule)  | Test an earlier, three-stage end of episode on the r7c3 base. The last two slots get no mi
+
+best: r7c3 (Test whether r6c3 under-uses the neighbour-headroom signal by widening its range: theta runs from 0.4 for a saturated neighbour to 1.2 for a roomy one, instead of 0.5 to 1.1, with the A-pressure shift unchanged.)
+test return 1286.2 vs rule 1267.1: +19.1 [+14.2, +24.2], wins 100% of episodes; spent $0.85

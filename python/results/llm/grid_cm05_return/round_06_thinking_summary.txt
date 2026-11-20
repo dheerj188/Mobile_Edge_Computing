@@ -1,0 +1,20 @@
+I need four policy proposals, but the top ones are all saturating around 1274, so I'll try different ideas. One possibility is a per-group candidate structure that uses each group's own counts, especially if a group has many candidates in the 1-to-2 range and little headroom. Theta only really matters at the boundaries, so I'm looking at whether candidates with tte between 0 and 1 migrate once theta exceeds their tte, and how the gap between theta in (0,1] and (1,2] changes that.
+
+I'm checking the remaining policy ideas: whether the fractional-tte candidates actually need continuous theta, whether a quiet zone A could take light services remotely despite the extra hop, and whether per-RSU crowding is a usable signal given the unclear quadrant mapping. Several earlier variants, including the episode-end taper and dividing by candidate counts, already came out no better.
+
+I'm weighing a few refinements: one that uses A's compute demand per hosted instance alongside the divisor, and a tweak to the episode-end cutoff around slot 38, though an earlier taper at slot 37 already came out as noise and I'll set it aside. Another option is to let cross-candidate counts serve as turn evidence for within-group candidates, and a last one would weigh headroom against how many of our vehicles sit in each zone relative to free capacity.
+
+I'm continuing with the backlog idea: shifting a service group's theta upward only when that service's backlog is high, which is close to an earlier variant. I'm also considering measuring load by the instances hosted on A rather than the vehicles physically in A, since remote vehicles still occupy A's compute. A possible refinement is an asymmetric rule that reduces theta only when A is quiet, though I'm unsure whether lowering it there would hurt by causing extra forced migrations.
+
+I'm settling on two refinements: an asymmetric load response that shifts theta more strongly when A is crowded than when it is quiet, and a measure of A's pressure that counts the remote instances still hosted there.
+
+I'm now dismissing the across-candidate count as just flow, since those vehicles migrate every slot anyway. Next I'm weighing a headroom measure that divides free capacity by Gcycle-weighted users on the target, which my earlier attempt didn't help. I'm also considering moving the episode-end cutoff to 0.97 so only the final slot is skipped, since migrating on the last slot gives up a slot with no future benefit.
+
+I'm weighing whether migrating at slot 38 might be worth it: the cost is 0.5 and the gain from being served by a neighbour could be close to 1, while pre-crossing candidates still get served by A there, so moving them loses that utility. At slot 39 the migration cost outweighs anything gained, so I'm testing a theta of 0 at slot 38 to see whether it beats -1.
+
+I'm now checking the exact time mapping: with t = slot/40, slot 39 lands at 0.975 and slot 38 at 0.95, while with slot/39 the endpoints shift. I'll set theta to -1 for t of at least 0.97 and to 0 for 0.945 up to 0.97, which leaves only cross-candidates migrating at slot 38.
+
+I'm checking an asymmetric load response, then looking at whether leaving counts per direction, or the per-instance compute on A, should drive the stagger, though the earlier stagger attempt didn't help.
+
+Next I'm weighing a geometric mean of the raw and instance-based headroom fractions, so that either one being low drags the combined value down, and I'll apply that on top of the current base.
+

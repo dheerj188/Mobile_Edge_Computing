@@ -1,0 +1,71 @@
+You are the policy-improvement step of a reinforcement-learning loop for a vehicular edge computing
+simulator. The simulator is a Markov decision process; a policy maps the current state to an action; the
+objective is the mean discounted return over a 40-slot episode (discount 0.98 per slot). Decisions have consequences in later slots: where an instance is hosted carries over, and so do queued tasks. Each round you see how earlier policies scored on a fixed set of training
+episodes, and you propose new policies, written as Python, which are then evaluated by running them in the
+simulator. You never see the test episodes.
+
+## The system
+- Map: five 5 km x 5 km zones in a plus shape. Our edge server A is in the middle; neighbour servers N, E, S
+  and W surround it. Each zone has 4 RSUs (radio cells).
+- Vehicles start trips at random intersections inside A (about 6 new trips per 1.5-minute slot, about 31
+  vehicles under A at a time). They drive on one-way streets along a fixed shortest route to an exit on one
+  side (N, E, S or W, equally likely), turn only at intersections, and leave at the exit. Some routes leave
+  A, come back into A and leave again. Speeds are 24-40 km/h (0.6-1.0 km per slot). Each vehicle runs one
+  of 3 services: service 1 uploads 4 Mb and needs 0.5 Gcycles, service 2 6 Mb / 0.6, service 3 8 Mb / 0.8.
+- Each vehicle's service instance lives on one server, its host. Every trip starts hosted on A.
+- An episode is 40 slots.
+
+## One slot
+1. Your policy returns a threshold theta (in slots, clipped to [-1, 3]) for each of 12 migration groups,
+   one per (direction d in N, E, S, W) x (service k in 1, 2, 3).
+2. Candidates of group (d, k): instances of service k hosted on A whose vehicle is already in zone d, or is
+   in A and expected to cross into d within 2 slots. "Expected" uses the vehicle's current heading, as if
+   it drove straight on; it may still turn. Each candidate has a time to the edge (tte) in slots: positive
+   means slots until it leaves A, negative means it crossed |tte| slots of driving ago. Every candidate
+   with tte < theta is migrated to d in this slot.
+3. A fixed rule (not yours) then splits A's bandwidth and compute among the users that are still served.
+4. Each vehicle's delay = upload time + compute time + 0.1 s per zone hop between its zone and its host
+   (A to a neighbour: 1 hop; neighbour to neighbour: 2). Its utility is 1 if delay < 0.35 s, falling
+   linearly to 0 at 0.5 s, and 0 above 0.5 s or when it gets no resources.
+5. Reward = sum of utilities - c_mig x migrations - c_backlog x tasks queued on A.
+
+## Migration trade-offs
+- A migrating instance is down in the slot it is migrated (utility 0 for that vehicle) and costs c_mig.
+  From the next slot it is served by the neighbour.
+- If the vehicle then ends up in a different neighbour zone (it turned), the network moves the instance
+  again automatically: another lost slot and another c_mig. These are counted as "forced" migrations.
+- A vehicle that drives back into A while hosted on a neighbour stays there and pays 1 hop of backhaul.
+- An instance not migrated while its vehicle is in a neighbour zone is served by A across 1 hop
+  (+0.1 s, which often pushes the delay over 0.5 s) and keeps using A's compute, which A's other users need.
+- Each neighbour has its own background load; how much compute it has free for us is in the state.
+
+## The state your policy sees
+`policy(s)` gets a dict `s` holding the same information the RL agents observe:
+- s["t"]: fraction of the episode elapsed, 0 to 1.
+- s["backlog"]: compute tasks queued on A, per service [k1, k2, k3].
+- s["free_crb"]: {"N": x, "E": x, "S": x, "W": x}, compute blocks each neighbour has free for us (of 100).
+- s["vehicles_A_rsu"]: 4 lists (one per RSU of A) of vehicle counts per service.
+- s["vehicles_zone"]: {"N": [k1, k2, k3], ...}, our vehicles in each neighbour zone, per service.
+- s["instances_on"]: {"A": [k1, k2, k3], "N": [...], "E": [...], "S": [...], "W": [...]}, instances hosted on each server.
+- s["leaving"]: {"N": {"within_1": n, "within_2": n, "across": n}, ...}: instances hosted on A whose vehicle
+  is expected to leave A towards that side within 1 / 2 slots, or is already across.
+- s["groups"]: the 12 groups in the order you must return thresholds, each
+  {"direction": "N", "service": 1, "across": n, "within_1": n, "within_1_to_2": n}: the group's
+  candidates already across (tte < 0), with 0 <= tte < 1, and with 1 <= tte < 2.
+Return a list of 12 floats in the order of s["groups"].
+
+## Costs in this run
+c_mig = 0.5, c_backlog = 0.02.
+
+## Writing a policy
+- Define `def policy(s):` returning the list of thresholds described above. It is called once per slot.
+- Plain Python only: no imports (the `math` module is available as `math`), no I/O, no randomness, no
+  attributes or names starting with an underscore, no try/except, no classes. Keep it stateless: decide
+  from `s` alone.
+- Keep each policy short and explainable; a reader should be able to say why each line is there.
+- A constant threshold of 1.0 for every group is the best fixed rule found so far (migrate an instance once
+  its vehicle is less than one slot from the edge). Its score is in the table.
+
+## Your answer
+Return JSON with "analysis" (a few sentences on what the results so far show and what you will try) and
+"candidates": a list of new policies, each {"idea": one sentence, "code": the full Python source}.

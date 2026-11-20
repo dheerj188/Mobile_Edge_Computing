@@ -1,0 +1,12 @@
+I'm weighing the threshold trade-off: a low theta leaves a backlog of instances still on A using compute, while a high theta forces migrations and pushes more vehicles into being served remotely by a neighbor across the hop. Next I'm going to sketch out four candidate policies, starting with a state-based one.
+
+I'm now working through the policy ideas: a state-dependent rule that migrates earlier when A is loaded and later when it's light, and possibly lowering the threshold when the neighbor is congested. I'm also considering service-dependent thresholds, with heavier services migrating sooner, and a near-episode-end rule where migration is not worth the cost.
+
+I'm laying out the last two policy ideas: a backlog-scaled threshold, and one that lowers the threshold when the neighbor's free capacity is low. I'm also noting that candidates with negative time-to-end only get migrated if the threshold sits above them.
+
+I'm considering a simpler variant where theta is only lowered to -1 in the final slot, though the difference would be tiny. Another option is a per-service rule: raise theta to 1.3 for a service when its backlog is above zero, and drop it to 0.8 otherwise, since backlog signals compute overload on A even if the cost of backlog is small.
+
+I'm settling on four policies: one that varies the threshold by service, one adapting to load in A, one reacting to the neighbor's free compute, and one that stops migrating in the final slots.
+
+I'm settling on a cutoff for the final slots: migrations near the episode's end cost more than they return, so I'll check that the threshold for the last couple of slots, at t of about 0.945 or later, rules them out.
+

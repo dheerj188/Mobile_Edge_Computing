@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm weighing four policy proposals, with the strongest so far being the r1c3 free-CRB scaling at +10. I'm considering refinements like widening the tuning range and adjusting the threshold scaling, plus how to handle the end of an episode. I'm also starting to explore a per-group idea that depends on how many candidates have negative time-to-event values.\n\nI'm now looking at the threshold more closely: candidates across the boundary already get migrated whenever theta is at or above their negative time-to-event, so the effect depends on where theta sits. I'm also trying a per-instance version of the free-CRB term, dividing by the instances already on each neighbour, and a variant that raises theta when backlog on A is high.\n\nI'm going over a fourth candidate: a taper toward the end of the episode, lowering theta over the final few slots. I'm weighing whether migrating a vehicle that is close to its turn is still worth it when only a few slots remain.\n\nI'm checking whether the time-of-episode cutoff is measured as slot over 39 or over 40, which decides which of the last two slots fall past 0.9. I'm planning a taper that halves theta over that final stretch, and I'm writing the code for it now.\n\n",
+ "candidates": [
+  {
+   "idea": "Refine r1c3 with a wider range keyed to neighbour headroom. Theta runs from 0.4 for a congested neighbour to 1.1 at 50+ free blocks. Keep the no-migration rule for the last two slots.",
+   "code": "def policy(s):\n    # Last two slots: a migration cannot be repaid.\n    if s['t'] >= 0.945:\n        return [-1.0 for _ in s['groups']]\n    out = []\n    for g in s['groups']:\n        free = s['free_crb'][g['direction']]\n        frac = max(0.0, min(1.0, free / 50.0))  # 50+ free blocks = roomy\n        out.append(0.4 + 0.7 * frac)  # congested neighbour: migrate late; roomy: early\n    return out\n"
+  },
+  {
+   "idea": "Scale theta by the free compute per instance already hosted on that neighbour rather than raw free blocks, since our migrated instances share the free blocks.",
+   "code": "def policy(s):\n    if s['t'] >= 0.945:\n        return [-1.0 for _ in s['groups']]\n    out = []\n    for g in s['groups']:\n        d = g['direction']\n        free = s['free_crb'][d]\n        hosted = sum(s['instances_on'][d])\n        per_inst = free / (1.0 + hosted)  # blocks a newcomer could roughly get\n        frac = max(0.0, min(1.0, per_inst / 8.0))  # 8+ blocks per instance = comfortable\n        out.append(0.5 + 0.6 * frac)\n    return out\n"
+  },
+  {
+   "idea": "Keep r1c3's neighbour-headroom scaling and add a small shift for A's own pressure: a crowded A or a backlog raises theta a little, a quiet A lowers it.",
+   "code": "def policy(s):\n    if s['t'] >= 0.945:\n        return [-1.0 for _ in s['groups']]\n    n_a = sum(sum(r) for r in s['vehicles_A_rsu'])\n    load = max(-1.0, min(1.0, (n_a - 31.0) / 10.0))  # -1 quiet .. +1 crowded\n    b = min(sum(s['backlog']), 5)\n    shift = 0.15 * load + 0.03 * b  # small nudge from A's pressure\n    out = []\n    for g in s['groups']:\n        frac = max(0.0, min(1.0, s['free_crb'][g['direction']] / 40.0))\n        theta = 0.5 + 0.6 * frac + shift\n        out.append(max(0.3, min(1.3, theta)))\n    return out\n"
+  },
+  {
+   "idea": "Taper migrations toward the episode end instead of a hard cutoff. Few remaining slots give less payback for a migration, so in the last ~5 slots theta shrinks toward 0 before going to -1. Neighbour-headroom scaling from r1c3 sets the base.",
+   "code": "def policy(s):\n    t = s['t']\n    if t >= 0.945:\n        return [-1.0 for _ in s['groups']]\n    # Payback window shrinks near the end: scale theta down linearly over the last ~5 slots.\n    taper = max(0.0, min(1.0, (0.945 - t) / 0.08))\n    out = []\n    for g in s['groups']:\n        frac = max(0.0, min(1.0, s['free_crb'][g['direction']] / 40.0))\n        base = 0.5 + 0.6 * frac\n        out.append(base * (0.4 + 0.6 * taper))\n    return out\n"
+  }
+ ]
+}

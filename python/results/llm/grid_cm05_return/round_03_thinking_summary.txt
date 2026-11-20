@@ -1,0 +1,14 @@
+I'm settling on four policies, and the threshold theta appears to work well somewhere between 0.5 and 1.1 when the neighbour has headroom. The candidates fall into three time-to-event bins, below zero, zero to one, and one to two, and a theta under one mainly decides whether the within-one candidates move. I'm starting with the first idea, combining r2c1.
+
+I'm working through a few refinements: blending per-instance headroom with the A-load shift, scaling group migrations by how many candidates would arrive at a neighbour at once, and considering whether to hold back recently crossed vehicles when a neighbour is very congested. I'm also weighing whether the cutoff should apply only to the final slot or the last few.
+
+I'm weighing a few more variants: one that pairs the shift in A's load with per-instance headroom that also counts incoming candidates, and a third that would briefly hold back crossed vehicles only when the neighbour has almost no free capacity.
+
+I'm now weighing a third candidate that scales the migration threshold by each service's compute demand, since the heavy service would suffer most on a congested neighbour. I also want to test a smoother variant of the earlier rule with a higher ceiling when the neighbour has plenty of room.
+
+I'm weighing a fourth variant that keeps the per-RSU idea in view, though I don't actually know which RSU each vehicle sits on, so I'd need to check that before building on it. The alternatives I considered, a later cutoff at slot 37 and a taper over the last three slots, look unlikely to pay off, since the gain from migrating that late is small.
+
+I'm sketching a fourth candidate that would weigh the A-side load against the neighbour's headroom, so that the migration rule leans on how crowded A is relative to the neighbour, and I'll keep it distinct from the other three.
+
+I'm going to make the fourth candidate weigh service-specific compute demand against the neighbour's headroom, keeping it separate from the other three.
+

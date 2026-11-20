@@ -1,0 +1,21 @@
+{
+ "thinking_summary": "I'm weighing the threshold trade-off: a low theta leaves a backlog of instances still on A using compute, while a high theta forces migrations and pushes more vehicles into being served remotely by a neighbor across the hop. Next I'm going to sketch out four candidate policies, starting with a state-based one.\n\nI'm now working through the policy ideas: a state-dependent rule that migrates earlier when A is loaded and later when it's light, and possibly lowering the threshold when the neighbor is congested. I'm also considering service-dependent thresholds, with heavier services migrating sooner, and a near-episode-end rule where migration is not worth the cost.\n\nI'm laying out the last two policy ideas: a backlog-scaled threshold, and one that lowers the threshold when the neighbor's free capacity is low. I'm also noting that candidates with negative time-to-end only get migrated if the threshold sits above them.\n\nI'm considering a simpler variant where theta is only lowered to -1 in the final slot, though the difference would be tiny. Another option is a per-service rule: raise theta to 1.3 for a service when its backlog is above zero, and drop it to 0.8 otherwise, since backlog signals compute overload on A even if the cost of backlog is small.\n\nI'm settling on four policies: one that varies the threshold by service, one adapting to load in A, one reacting to the neighbor's free compute, and one that stops migrating in the final slots.\n\nI'm settling on a cutoff for the final slots: migrations near the episode's end cost more than they return, so I'll check that the threshold for the last couple of slots, at t of about 0.945 or later, rules them out.\n\n",
+ "candidates": [
+  {
+   "idea": "Keep theta 1.0 but stop migrating in the last two slots. There a migration costs c_mig plus a lost slot and has almost no future slots left to pay back.",
+   "code": "def policy(s):\n    # Near the end of the episode a migration (0.5 cost + one lost slot) cannot be repaid by later slots.\n    if s['t'] >= 0.945:\n        return [-1.0 for _ in s['groups']]\n    return [1.0 for _ in s['groups']]\n"
+  },
+  {
+   "idea": "Use a different threshold per service. Light service 1 tolerates the extra hop from A, so it migrates later and avoids turn-induced forced moves. Heavy service 3 misses the delay limit remotely and loads A's compute, so it migrates earlier. Also no migrations in the last two slots.",
+   "code": "def policy(s):\n    if s['t'] >= 0.945:\n        return [-1.0 for _ in s['groups']]\n    # per-service threshold: small tasks wait, big tasks leave A sooner\n    by_service = {1: 0.6, 2: 1.0, 3: 1.2}\n    return [by_service[g['service']] for g in s['groups']]\n"
+  },
+  {
+   "idea": "Adapt theta to A's load. More vehicles under A or a compute backlog push theta above 1 to offload sooner; a quiet A lets instances stay longer to avoid forced migrations. Also no migrations in the last two slots.",
+   "code": "def policy(s):\n    if s['t'] >= 0.945:\n        return [-1.0 for _ in s['groups']]\n    n_a = sum(sum(r) for r in s['vehicles_A_rsu'])\n    load = max(-1.0, min(1.0, (n_a - 31.0) / 10.0))  # -1 quiet .. +1 crowded\n    b = sum(s['backlog'])\n    theta = 1.0 + 0.3 * load + 0.05 * min(b, 6)\n    theta = max(0.6, min(1.5, theta))\n    return [theta for _ in s['groups']]\n"
+  },
+  {
+   "idea": "Scale each direction's threshold by how much compute that neighbour has free for us. Migrate early (up to 1.1) into roomy neighbours and later (down to 0.5) into congested ones, where a migrated instance would be served poorly. Also no migrations in the last two slots.",
+   "code": "def policy(s):\n    if s['t'] >= 0.945:\n        return [-1.0 for _ in s['groups']]\n    out = []\n    for g in s['groups']:\n        free = s['free_crb'][g['direction']]\n        frac = max(0.0, min(1.0, free / 40.0))  # 40+ free blocks counts as roomy\n        out.append(0.5 + 0.6 * frac)\n    return out\n"
+  }
+ ]
+}

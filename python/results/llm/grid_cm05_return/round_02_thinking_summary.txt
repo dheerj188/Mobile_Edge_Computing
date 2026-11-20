@@ -1,0 +1,8 @@
+I'm weighing four policy proposals, with the strongest so far being the r1c3 free-CRB scaling at +10. I'm considering refinements like widening the tuning range and adjusting the threshold scaling, plus how to handle the end of an episode. I'm also starting to explore a per-group idea that depends on how many candidates have negative time-to-event values.
+
+I'm now looking at the threshold more closely: candidates across the boundary already get migrated whenever theta is at or above their negative time-to-event, so the effect depends on where theta sits. I'm also trying a per-instance version of the free-CRB term, dividing by the instances already on each neighbour, and a variant that raises theta when backlog on A is high.
+
+I'm going over a fourth candidate: a taper toward the end of the episode, lowering theta over the final few slots. I'm weighing whether migrating a vehicle that is close to its turn is still worth it when only a few slots remain.
+
+I'm checking whether the time-of-episode cutoff is measured as slot over 39 or over 40, which decides which of the last two slots fall past 0.9. I'm planning a taper that halves theta over that final stretch, and I'm writing the code for it now.
+

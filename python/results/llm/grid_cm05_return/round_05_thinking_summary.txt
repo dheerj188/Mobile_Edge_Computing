@@ -1,0 +1,12 @@
+I'm weighing four policy options since the top candidates score about the same, around 19 to 20. One is to push the load and backlog shift further and test whether the trend continues. The other is to use group composition, perhaps by looking at how many candidates fall in the "across" category, and to try a per-direction variant.
+
+I'm looking at the remaining policy ideas: whether a late cutoff for the end-of-episode taper might work better than the earlier one that underperformed, whether the threshold should depend on remote compute headroom or backlog cost, and whether a lower base threshold for low-headroom neighbours or a service-dependent threshold that triggers light services earlier could help.
+
+I'm considering whether heavy services should get a slightly higher threshold and light ones a lower one, the reverse of the earlier test that scored poorly. I'm also noting that vehicles already across are always migrated, since their threshold stays above their negative time-to-exit. Next I want to try a variant where the pressure shift is scaled by neighbour headroom, so a crowded serving cell matters less when the neighbour itself is congested.
+
+I'm weighing a final candidate that reverses the service offset, giving light services a slightly earlier migration and heavy ones a later one, with a small 0.1 shift. I'm also considering an option that scores pressure by total vehicles about to leave, though that seems weak. Next I'm thinking about moving the end-of-episode cutoff later, since migrating in the second-to-last slot costs about 1.5 while the gain in the final slots looks marginal.
+
+I'm considering a variant where the pressure shift is weighted by how many instances sit on the neighbouring cell relative to the vehicles in the current zone, and I'm thinking about using the zone vehicle count instead of instance counts in the free-compute term.
+
+I'm settling on a variant that scales the pressure shift by the neighbour's headroom, and I'm deciding that the free-compute term should use projected load, counting the vehicles headed into each zone rather than only the instances already there. I'll write the code for it next.
+

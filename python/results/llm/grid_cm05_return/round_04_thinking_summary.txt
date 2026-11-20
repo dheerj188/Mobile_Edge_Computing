@@ -1,0 +1,8 @@
+I need to come up with four policies, so I'm keeping the reasoning short. The thresholds between 0.5 and 1.0 seem to matter most, and a constant 0.5 does worse because of the backlog and the remote cost. The strongest candidates average a threshold near 0.7, scaled by neighbouring state and with pressure from A. One idea is to refine r3c0 by combining r3c3's demand-based pressure with blended headroom and shifting a bit harder, and I'm starting to sketch a service-group policy next.
+
+Now I'm weighing a few more policy options: per-group burst caps, a taper at the end of the episode, and directional offloading based on how many instances sit on A.
+
+Next I'm drafting four candidate policies: one that averages vehicle and demand pressure with a modest shift, one with a stronger shift and a wider clamp, one that scales the A-pressure response by each service's compute cost and backlog, and one that avoids migrating within-zone candidates when the neighbour is nearly full.
+
+I'm sketching a fourth policy that's endgame-aware with a floor for saturated neighbours: when the neighbour has under two blocks free per instance, the threshold drops to zero, and in the last couple of slots it gets capped at 0.5.
+
