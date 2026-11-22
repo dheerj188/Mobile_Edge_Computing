@@ -264,12 +264,15 @@ class Proposer:
 
     def _request_with_retries(self, message, waits=(30, 60, 120, 300, 600, 600)):
         """Retry temporary failures (network gone after sleep, rate limits, overload, server errors)."""
+        import httpx2
         a = self.anthropic
         for attempt in range(len(waits) + 1):
             try:
                 return self._request(message)
             except (a.APIConnectionError, a.APITimeoutError, a.RateLimitError, a.InternalServerError) as e:
                 reason = f"{type(e).__name__}: {getattr(e, 'message', e)}"
+            except httpx2.TransportError as e:  # the connection dropped mid-stream (not wrapped by the SDK)
+                reason = f"{type(e).__name__}: {e}"
             except a.APIStatusError as e:
                 if e.status_code < 500 and e.status_code != 529:
                     raise  # a bad request or an auth problem will not fix itself

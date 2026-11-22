@@ -1,0 +1,19 @@
+gamma=0.98 seed=0 episode     0  return  1266.3  migrations/slot 6.41  remote 3.7  backlog 0.6  [6s]
+/Users/dheemanthjoshi/Desktop/CSCE 642 Final/Mobile_Edge_Computing/python/mec/td3.py:90: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /Users/runner/work/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:821.)
+  return float(loss)
+gamma=0.98 seed=0 episode   100  return  1220.1  migrations/slot 6.65  remote 6.3  backlog 1.0  [58s]
+gamma=0.98 seed=0 episode   200  return  1226.3  migrations/slot 6.65  remote 5.6  backlog 0.1  [125s]
+gamma=0.98 seed=0 episode   300  return  1233.0  migrations/slot 6.62  remote 5.4  backlog 1.1  [196s]
+gamma=0.98 seed=0 episode   400  return  1238.8  migrations/slot 6.58  remote 5.1  backlog 0.8  [265s]
+gamma=0.98 seed=0 episode   500  return  1246.5  migrations/slot 6.52  remote 4.7  backlog 0.9  [331s]
+gamma=0.98 seed=0 episode   600  return  1255.5  migrations/slot 6.47  remote 4.2  backlog 1.0  [393s]
+gamma=0.98 seed=0 episode   700  return  1256.9  migrations/slot 6.51  remote 4.3  backlog 0.8  [456s]
+gamma=0.98 seed=0 episode   800  return  1259.8  migrations/slot 6.45  remote 4.1  backlog 0.8  [522s]
+gamma=0.98 seed=0 episode   900  return  1259.3  migrations/slot 6.47  remote 4.2  backlog 0.5  [587s]
+gamma=0.98 seed=0 episode  1000  return  1259.4  migrations/slot 6.48  remote 4.2  backlog 0.5  [662s]
+gamma=0.98 seed=0 episode  1100  return  1262.5  migrations/slot 6.45  remote 4.2  backlog 0.1  [724s]
+gamma=0.98 seed=0 episode  1200  return  1261.3  migrations/slot 6.46  remote 4.2  backlog 0.1  [788s]
+gamma=0.98 seed=0 episode  1300  return  1263.4  migrations/slot 6.44  remote 4.1  backlog 0.1  [853s]
+gamma=0.98 seed=0 episode  1400  return  1264.9  migrations/slot 6.43  remote 4.1  backlog 0.2  [918s]
+gamma=0.98 seed=0 episode  1500  return  1264.7  migrations/slot 6.44  remote 4.1  backlog 0.2  [980s]

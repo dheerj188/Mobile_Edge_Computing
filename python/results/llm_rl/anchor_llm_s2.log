@@ -1,0 +1,19 @@
+gamma=0.98 seed=2 episode     0  return  1265.8  migrations/slot 6.42  remote 3.8  backlog 0.9  [4s]
+/Users/dheemanthjoshi/Desktop/CSCE 642 Final/Mobile_Edge_Computing/python/mec/td3.py:90: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /Users/runner/work/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:821.)
+  return float(loss)
+gamma=0.98 seed=2 episode   100  return  1250.9  migrations/slot 6.41  remote 4.8  backlog 0.2  [42s]
+gamma=0.98 seed=2 episode   200  return  1258.1  migrations/slot 6.40  remote 4.6  backlog 0.1  [104s]
+gamma=0.98 seed=2 episode   300  return  1266.6  migrations/slot 6.26  remote 4.1  backlog 0.3  [153s]
+gamma=0.98 seed=2 episode   400  return  1270.3  migrations/slot 6.30  remote 4.1  backlog 0.6  [201s]
+gamma=0.98 seed=2 episode   500  return  1272.6  migrations/slot 6.25  remote 3.8  backlog 0.6  [235s]
+gamma=0.98 seed=2 episode   600  return  1275.8  migrations/slot 6.24  remote 3.7  backlog 0.7  [271s]
+gamma=0.98 seed=2 episode   700  return  1278.3  migrations/slot 6.23  remote 3.7  backlog 0.1  [306s]
+gamma=0.98 seed=2 episode   800  return  1276.2  migrations/slot 6.25  remote 3.6  backlog 0.4  [339s]
+gamma=0.98 seed=2 episode   900  return  1279.9  migrations/slot 6.24  remote 3.7  backlog 0.1  [373s]
+gamma=0.98 seed=2 episode  1000  return  1280.9  migrations/slot 6.21  remote 3.8  backlog 0.1  [409s]
+gamma=0.98 seed=2 episode  1100  return  1280.5  migrations/slot 6.26  remote 3.7  backlog 0.1  [444s]
+gamma=0.98 seed=2 episode  1200  return  1280.1  migrations/slot 6.26  remote 3.7  backlog 0.1  [478s]
+gamma=0.98 seed=2 episode  1300  return  1279.3  migrations/slot 6.26  remote 3.8  backlog 0.1  [514s]
+gamma=0.98 seed=2 episode  1400  return  1279.7  migrations/slot 6.17  remote 3.9  backlog 0.2  [549s]
+gamma=0.98 seed=2 episode  1500  return  1280.6  migrations/slot 6.26  remote 3.7  backlog 0.1  [581s]

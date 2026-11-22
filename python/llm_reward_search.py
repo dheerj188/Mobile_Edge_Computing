@@ -85,13 +85,28 @@ def _job(args):
         return f"{type(e).__name__}: {e}"
 
 
+def evaluate_many(codes, env_kw, seeds, episodes, eval_every, pool):
+    """Train every (candidate, seed) pair at once, so all workers stay busy; one result per candidate."""
+    futures = {}
+    for i, code in enumerate(codes):
+        if code is not None:
+            try:
+                check_code(code, "potential")
+            except PolicyError as e:
+                futures[i] = str(e)
+                continue
+        futures[i] = [pool.submit(_job, (code, s, env_kw, episodes, eval_every)) for s in seeds]
+    return [summarise(f if isinstance(f, str) else [x.result() for x in f], code)
+            for code, f in zip(codes, (futures[i] for i in range(len(codes))))]
+
+
 def evaluate(code, env_kw, seeds, episodes, eval_every, pool):
-    if code is not None:
-        try:
-            check_code(code, "potential")
-        except PolicyError as e:
-            return dict(error=str(e))
-    res = list(pool.map(_job, [(code, s, env_kw, episodes, eval_every) for s in seeds]))
+    return evaluate_many([code], env_kw, seeds, episodes, eval_every, pool)[0]
+
+
+def summarise(res, code):
+    if isinstance(res, str):
+        return dict(error=res)
     errors = [r for r in res if isinstance(r, str)]
     if errors:
         return dict(error=errors[0])
@@ -223,10 +238,10 @@ def main():
                             raise SystemExit(f"stopping: Claude {e} three times")
                         time.sleep(20)
                 prop_path.write_text(json.dumps(dict(thinking_summary=summary, candidates=cands), indent=1))
-            for i, c in enumerate(cands):
-                if f"r{r}c{i}" not in done:
-                    add(dict(id=f"r{r}c{i}", round=r, idea=c["idea"], code=c["code"],
-                             **evaluate(c["code"], env_kw, seeds, args.episodes, args.eval_every, pool)))
+            todo = [(i, c) for i, c in enumerate(cands) if f"r{r}c{i}" not in done]
+            results = evaluate_many([c["code"] for _, c in todo], env_kw, seeds, args.episodes, args.eval_every, pool)
+            for (i, c), res in zip(todo, results):
+                add(dict(id=f"r{r}c{i}", round=r, idea=c["idea"], code=c["code"], **res))
     best = max((x for x in rows if "score" in x), key=lambda x: x["score"])
     if best["code"]:
         (out / "best_potential.py").write_text(best["code"])

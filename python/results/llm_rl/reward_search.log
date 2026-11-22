@@ -1,0 +1,15 @@
+resuming: 7 candidates, $0.14 spent
+round 2  r2c2       score 1173.0  | r1c1 plus neighbour quality: instances placed on a neighbour with little free compute are 
+round 2  r2c3       score 1168.1  | Load-coupled remote penalty: an instance left on A after its vehicle crossed costs more wh
+  Claude: 27.8s, 5455 in / 2807 out, $0.078 (total $0.21), stop: end_turn
+round 3  r3c0       score 1182.4  | r1c1 at half magnitude (remote -0.4, mismatch -0.2): tests whether a gentler but identical
+round 3  r3c1       score 1181.5  | r1c1 plus a small anticipatory penalty on instances still on A whose vehicle is expected t
+round 3  r3c2       score 1177.6  | r1c1 with a horizon taper: the penalties are scaled by the remaining episode fraction (cap
+round 3  r3c3       score 1181.7  | Per-(direction, service) placement mismatch from zone counts: vehicles in zone d with no i
+  Claude: 40.5s, 6212 in / 3904 out, $0.103 (total $0.32), stop: end_turn
+round 4  r4c0       score 1183.6  | Refined r1c1 mismatch: subtract the vehicles in zone d that are still hosted on A ('across
+round 4  r4c1       score 1164.1  | r1c1 plus a small bonus for each neighbour-hosted instance whose vehicle really is in that
+round 4  r4c2       score 1167.8  | r1c1 at 1.25x magnitude plus a light backlog term; halving the magnitude scored lower, so 
+round 4  r4c3       score 1165.9  | Explicit next-slot cost model. A remote instance costs its expected lost utility: 0.7 for 
+
+best: r1c1 score 1198.8 vs no shaping 1184.8; spent $0.32

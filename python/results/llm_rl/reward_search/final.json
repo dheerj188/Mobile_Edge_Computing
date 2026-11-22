@@ -1,0 +1,8 @@
+{
+ "best_id": "r1c1",
+ "best_idea": "Remote-serving penalty plus a penalty for neighbour-hosted instances without a matching vehicle in that zone (vehicle turned or came back), which flags upcoming forced migrations or backhaul from migrating too early.",
+ "best_score": 1198.8451814257871,
+ "no_shaping": 1184.7588096608324,
+ "spent_usd": 0.3173,
+ "minutes": 18.8
+}
