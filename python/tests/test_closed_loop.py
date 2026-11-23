@@ -229,11 +229,13 @@ def test_corridor_matches_golden_numbers():
         obs, r, _, _, info = env.step(rng.random(N_ACT))
         np.testing.assert_allclose(obs, gold["trajectory"]["obs"][t + 1], rtol=1e-6)
         assert r == pytest.approx(gold["trajectory"]["reward"][t], rel=1e-12)
-        assert info == pytest.approx(gold["trajectory"]["info"][t], rel=1e-12)
+        assert {k: info[k] for k in gold["trajectory"]["info"][t]} == pytest.approx(gold["trajectory"]["info"][t], rel=1e-12)
     for name, episodes in gold["heuristics"].items():
         for seed, expected in zip((1000, 1001, 1002), episodes):
-            assert run_episode(ClosedLoopEnv(), heuristic(*name.split(":")), seed) == pytest.approx(expected, rel=1e-12)
-    assert run_episode(ClosedLoopEnv(), SlotOracle("late", iters=5, popsize=16), 1000) == pytest.approx(gold["oracle_late"][0], rel=1e-12)
+            ours = run_episode(ClosedLoopEnv(), heuristic(*name.split(":")), seed)
+            assert {k: ours[k] for k in expected} == pytest.approx(expected, rel=1e-12)
+    ours = run_episode(ClosedLoopEnv(), SlotOracle("late", iters=5, popsize=16), 1000)
+    assert {k: ours[k] for k in gold["oracle_late"][0]} == pytest.approx(gold["oracle_late"][0], rel=1e-12)
     agent = TD3(gamma=0.98, hidden=32, seed=0)
     np.testing.assert_allclose(agent.act(np.asarray(gold["trajectory"]["obs"][3], dtype=np.float32)), gold["td3"]["act"], rtol=1e-6)
     np.testing.assert_allclose(agent.random_action(), gold["td3"]["random"], rtol=1e-6)

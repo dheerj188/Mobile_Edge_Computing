@@ -25,7 +25,7 @@ def test_grid_dynamics():
     np.testing.assert_allclose(ours["obs"], gold["obs"], rtol=1e-6)
     assert ours["reward"] == pytest.approx(gold["reward"], rel=1e-12)
     for a, b in zip(ours["info"], gold["info"]):
-        assert a == pytest.approx(b, rel=1e-12)
+        assert {k: a[k] for k in b} == pytest.approx(b, rel=1e-12)
 
 
 def test_best_rules_on_the_test_episodes():

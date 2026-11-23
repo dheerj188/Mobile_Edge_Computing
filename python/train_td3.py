@@ -30,8 +30,21 @@ from mec.closed_loop import ClosedLoopEnv, Config
 from mec.grid import GridConfig, GridEnv
 from mec.hybrid import HybridEnv
 from mec.llm_policy import load_policy, thresholds, to_action
+from mec.capstone_ddpg import CapstoneDDPG
+from mec.ppo import PPO
+from mec.sac import SAC
 from mec.shaping import ShapedEnv
 from mec.td3 import TD3
+
+# All agents share one interface (act / random_action / store / update / actor) and one training loop.
+ALGOS = {
+    "td3": TD3,
+    "ddpg": lambda **kw: TD3(n_critics=1, delay=1, smooth=0.0, **kw),  # DDPG with the three fixes
+    "ddpg_capstone": CapstoneDDPG,  # the capstone's original DDPG
+    "sac": SAC,
+    "ppo": PPO,
+}
+NO_WARMUP = {"ppo", "ddpg_capstone"}  # on-policy, or learning from the first batch as in the capstone
 
 EVAL_SEEDS = range(1000, 1020)  # held-out episodes, shared by every agent and baseline
 EVAL_GAMMA = 0.98
@@ -65,7 +78,7 @@ def make_env(env_kw, grid=False, hybrid=False):
 
 def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, quiet=False, grid=False, hybrid=False,
           shaping=None, anchor=None, anchor_weight=2.5, bc_steps=1000, eval_seeds=EVAL_SEEDS, legacy_seeds=False,
-          **agent_kw):
+          algo="td3", **agent_kw):
     """shaping / anchor: Python source of `potential(s)` / `policy(s)` (threshold hybrid only)."""
     torch.set_num_threads(1)  # small networks: threads only add overhead
     env, eval_env = make_env(env_kw, grid, hybrid), make_env(env_kw, grid, hybrid)
@@ -74,8 +87,10 @@ def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, q
     if shaping:
         env = ShapedEnv(env, shaping, grid, gamma=EVAL_GAMMA)  # only the training env; evaluation uses the true reward
     n_act = env.action_space.shape[0]
-    agent = TD3(gamma=gamma, seed=seed, n_obs=env.observation_space.shape[0], n_act=n_act, n_split=env.n_split,
-                anchor_weight=anchor_weight if anchor else 0.0, **agent_kw)
+    if algo in NO_WARMUP:
+        warmup = 0
+    agent = ALGOS[algo](gamma=gamma, seed=seed, n_obs=env.observation_space.shape[0], n_act=n_act,
+                        n_split=env.n_split, anchor_weight=anchor_weight if anchor else 0.0, **agent_kw)
     ref = load_policy(anchor) if anchor else None
 
     def ref_action(o):
@@ -122,7 +137,7 @@ def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, q
         out.mkdir(parents=True, exist_ok=True)
         torch.save(agent.actor.state_dict(), out / "actor.pt")
         with open(out / "history.json", "w") as f:
-            json.dump(dict(gamma=gamma, seed=seed, grid=grid, hybrid=hybrid, env=env_kw, agent=agent_kw,
+            json.dump(dict(algo=algo, gamma=gamma, seed=seed, grid=grid, hybrid=hybrid, env=env_kw, agent=agent_kw,
                            shaping=shaping, anchor=anchor, anchor_weight=anchor_weight if anchor else None,
                            legacy_seeds=legacy_seeds, history=history), f, indent=1)
     return history
@@ -143,6 +158,7 @@ def parse_env(pairs, grid=False):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--algo", default="td3", choices=sorted(ALGOS))
     p.add_argument("--gamma", type=float, default=0.98)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--episodes", type=int, default=1500)
@@ -160,7 +176,7 @@ def main():
     read = lambda f: Path(f).read_text() if f else None  # noqa: E731
     train(args.gamma, args.seed, args.episodes, parse_env(args.env, args.grid), args.out, grid=args.grid,
           hybrid=args.hybrid, shaping=read(args.shaping), anchor=read(args.anchor), anchor_weight=args.anchor_weight,
-          legacy_seeds=args.legacy_seeds, eval_every=args.eval_every)
+          legacy_seeds=args.legacy_seeds, eval_every=args.eval_every, algo=args.algo)
 
 
 if __name__ == "__main__":

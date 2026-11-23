@@ -38,15 +38,16 @@ class Actor(nn.Module):
 class TD3:
     def __init__(self, gamma=0.98, hidden=256, lr=3e-4, tau=0.005, batch=256, buffer=200_000, explore=0.5,
                  smooth=0.2, smooth_clip=0.5, delay=2, reward_scale=0.05, seed=0, n_obs=N_OBS, n_act=N_ACT,
-                 n_split=N_SPLIT, anchor_weight=0.0):
+                 n_split=N_SPLIT, anchor_weight=0.0, n_critics=2):
         """anchor_weight > 0 keeps the actor near a reference policy, whose actions are passed to store():
         actor loss = -lam * Q + |pi(s) - a_ref(s)|^2 with lam = anchor_weight / mean|Q|, as in TD3+BC
-        (Fujimoto and Gu, 2021). A larger anchor_weight trusts the critic more."""
+        (Fujimoto and Gu, 2021). A larger anchor_weight trusts the critic more.
+        n_critics=1, delay=1, smooth=0 gives DDPG (Lillicrap et al., 2016) with the same networks."""
         torch.manual_seed(seed)
         self.rng = np.random.default_rng(seed)
         self.n_act = n_act
         self.actor = Actor(hidden, n_obs, n_act, n_split)
-        self.critics = nn.ModuleList([mlp(n_obs + n_act, 1, hidden) for _ in range(2)])
+        self.critics = nn.ModuleList([mlp(n_obs + n_act, 1, hidden) for _ in range(n_critics)])
         self.actor_t, self.critics_t = copy.deepcopy(self.actor), copy.deepcopy(self.critics)
         self.actor_opt = torch.optim.Adam(self.actor.parameters(), lr=lr)
         self.critic_opt = torch.optim.Adam(self.critics.parameters(), lr=lr)
@@ -97,7 +98,8 @@ class TD3:
             if self.gamma > 0:
                 noise = (torch.randn(self.batch, self.n_act) * self.smooth).clamp(-self.smooth_clip, self.smooth_clip)
                 sa2 = torch.cat([s2, self.actor_t(s2, noise)], 1)
-                target = r + self.gamma * (1 - d) * torch.min(*(q(sa2) for q in self.critics_t))
+                # element-wise minimum over the critics (torch.min of a single tensor would reduce over the batch)
+                target = r + self.gamma * (1 - d) * torch.stack([q(sa2) for q in self.critics_t]).min(0).values
         sa = torch.cat([s, a], 1)
         critic_loss = sum(((q(sa) - target) ** 2).mean() for q in self.critics)
         self.critic_opt.zero_grad()

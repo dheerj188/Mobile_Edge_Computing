@@ -46,7 +46,7 @@ import gymnasium as gym
 import numpy as np
 
 from . import slot
-from .closed_loop import DATA_BITS, RATE_PER_BRB, TAU_MAX, best_levels, brb_per_user
+from .closed_loop import DATA_BITS, RATE_PER_BRB, TAU_MAX, best_levels, brb_per_user, service_delays
 from .env import C_BAR, N_SERVICE, SLOT_DUR
 
 ZONE_LEN = 5.0  # km
@@ -395,6 +395,8 @@ class GridEnv(gym.Env):
             utility=float((n * res["utility"][0]).sum()),
             violations=float((n * (delay > TAU_MAX)).sum() + n_mig.sum() + p["n_forced"]),
             backlog=float(res["backlog"][0].sum()),
+            **service_delays(n, delay, np.bincount(GROUP_SERVICE, weights=n_mig, minlength=N_SERVICE)
+                             + np.bincount(self.svc[p["forced"]], minlength=N_SERVICE)),
         )
         for g, h in enumerate(GROUP_HOST):
             self.host[p["cand"][g][:n_mig[g]]] = h

@@ -106,6 +106,15 @@ def best_levels(n, delay_before_compute, capacity, backlog=0.0, c_backlog=0.0):
     return LEVELS[np.argmax(np.where(cost <= capacity + EPS, value, -np.inf))]
 
 
+def service_delays(n, delay, down):
+    """Mean delay per service. n, delay: (RSU, service, host); down: users per service whose instance is down.
+    As in the capstone's metrics, a user with no resources (or down) counts as TAU_MAX."""
+    d = np.where(np.isfinite(delay), delay, TAU_MAX)
+    total = (n * d).sum((0, 2)) + down * TAU_MAX
+    users = n.sum((0, 2)) + down
+    return {f"delay_{k + 1}": float(total[k] / users[k]) if users[k] > 0 else 0.0 for k in range(N_SERVICE)}
+
+
 class ClosedLoopEnv(gym.Env):
     """Action: 21 values in [0, 1] = 5 BRB splits (3 each), 1 CRB split (3), 3 migration fractions.
 
@@ -257,6 +266,7 @@ class ClosedLoopEnv(gym.Env):
             utility=float((n * res["utility"][0]).sum()),
             violations=float((n * (delay > TAU_MAX)).sum() + n_mig.sum()),  # too late, not allocated or down
             backlog=float(res["backlog"][0].sum()),
+            **service_delays(n, delay, n_mig.astype(float)),
         )
         for k in range(N_SERVICE):
             self.host[p["cand"][k][:n_mig[k]]] = B
