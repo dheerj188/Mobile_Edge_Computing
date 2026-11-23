@@ -39,9 +39,10 @@ VARIANTS = {  # name: (critic output, action heads, inputs)
     "fix_heads": ("relu", "softmax", "l2"),
     "fix_inputs": ("relu", "sigmoid", "standard"),
     "all_fixes": ("linear", "softmax", "standard"),
+    "critic_inputs": ("linear", "sigmoid", "standard"),  # the two fixes that do not hurt
 }
 RUNS = [("original", 0.98), ("original", 0.0), ("fix_critic", 0.98), ("fix_heads", 0.98), ("fix_inputs", 0.98),
-        ("all_fixes", 0.98), ("all_fixes", 0.0)]
+        ("all_fixes", 0.98), ("all_fixes", 0.0), ("fix_inputs", 0.0), ("critic_inputs", 0.98), ("critic_inputs", 0.0)]
 
 
 class SoftmaxHeads(nn.Module):
@@ -165,16 +166,20 @@ def main():
     p.add_argument("--episodes", type=int, default=500)
     p.add_argument("--workers", type=int, default=5)
     p.add_argument("--out", default="results/diagnosis")
+    p.add_argument("--add-missing", action="store_true", help="run only configurations missing from the saved results")
     args = p.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    jobs = [(v, g, s, args.episodes) for v, g in RUNS for s in range(args.seeds)]
+    saved = json.loads((out / "open_loop.json").read_text()) if args.add_missing else None
+    have = {(r["variant"], r["gamma"], r["seed"]) for r in saved["runs"]} if saved else set()
+    jobs = [(v, g, s, args.episodes) for v, g in RUNS for s in range(args.seeds) if (v, g, s) not in have]
     with ProcessPoolExecutor(args.workers) as pool:
-        dead_future = pool.submit(dead_rate)
-        runs = list(pool.map(run, jobs))
-        rate = dead_future.result()
-    result = dict(heuristics=heuristics(), dead_rate_at_init=rate, runs=runs, episodes=args.episodes)
+        dead_future = None if saved else pool.submit(dead_rate)
+        runs = (saved["runs"] if saved else []) + list(pool.map(run, jobs))
+        rate = saved["dead_rate_at_init"] if saved else dead_future.result()
+    result = dict(heuristics=saved["heuristics"] if saved else heuristics(), dead_rate_at_init=rate, runs=runs,
+                  episodes=args.episodes)
     (out / "open_loop.json").write_text(json.dumps(result, indent=1))
 
     h = result["heuristics"]
