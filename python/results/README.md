@@ -13,3 +13,6 @@ rule they are compared with, on the 20 test episodes (seeds 1000-1019).
 | `hybrid_gobs/` | Grid hybrid with per-group observations (fraction actions) |
 | `hybrid_thr/` | Hybrid TD3 with threshold actions (corridor and grid) |
 | `llm/` | LLM policy searches: every prompt, proposal, candidate score and API call |
+| `diagnosis/` | Part 1 of the proposal: open-loop DDPG diagnosis (`diagnose_open_loop.py`) |
+| `llm_rl/` | LLM-proposed policies and reward shaping used to anchor and shape TD3 |
+| `proposal/` | The proposal's closed-loop experiments, 10 seeds each (`run_proposal_experiments.py`, `run_proposal_baselines.sh`, `generalise.py`, `proposal_tables.py`): `runs_final.json` (final evaluation and curve of all 290 runs), `baselines_*.json` (rules and oracle per setting), `rl_vs_baselines.md` (paired CIs over the 20 test episodes), `generalisation.json` (main-setting policies scored in every sweep setting) |

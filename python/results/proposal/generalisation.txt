@@ -1,0 +1,9 @@
+main          trained in main  1187.9   trained in setting  1187.9   difference   +0.0
+cmig0.2       trained in main  1228.6   trained in setting  1227.8   difference   +0.9
+cmig1.0       trained in main  1120.0   trained in setting  1119.3   difference   +0.7
+arrival3.5    trained in main  1062.0   trained in setting  1064.4   difference   -2.4
+arrival6.5    trained in main  1001.3   trained in setting  1009.0   difference   -7.7
+backhaul0.05  trained in main  1200.3   trained in setting  1196.4   difference   +3.9
+backhaul0.2   trained in main  1160.8   trained in setting  1168.7   difference   -8.0
+
+[exited with code 0]
