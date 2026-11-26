@@ -26,9 +26,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from mec.baselines import heuristic
 from mec.closed_loop import ClosedLoopEnv, Config
 from mec.grid import GridConfig, GridEnv
-from mec.hybrid import HybridEnv
+from mec.hybrid import HybridEnv, ResidualEnv
 from mec.llm_policy import load_policy, thresholds, to_action
 from mec.capstone_ddpg import CapstoneDDPG
 from mec.ppo import PPO
@@ -71,19 +72,27 @@ def evaluate(agent, env, seeds=EVAL_SEEDS):
 
 
 def make_env(env_kw, grid=False, hybrid=False):
-    """hybrid: False, or how the agent's migration action is read ("fraction" / "threshold"; True = "fraction")."""
+    """hybrid: False (full control), how the agent's migration action is read ("fraction" / "threshold";
+    True = "fraction"), or "residual" (corrections to the triage split plus migration fractions)."""
     env = GridEnv(**env_kw) if grid else ClosedLoopEnv(**env_kw)
+    if hybrid == "residual":
+        return ResidualEnv(env)
     return HybridEnv(env, "fraction" if hybrid is True else hybrid) if hybrid else env
 
 
 def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, quiet=False, grid=False, hybrid=False,
           shaping=None, anchor=None, anchor_weight=2.5, bc_steps=1000, eval_seeds=EVAL_SEEDS, legacy_seeds=False,
           algo="td3", **agent_kw):
-    """shaping / anchor: Python source of `potential(s)` / `policy(s)` (threshold hybrid only)."""
+    """shaping: Python source of `potential(s)` (threshold hybrid only).
+    anchor: Python source of `policy(s)` (threshold hybrid), or "rule:<split>:<migration>", e.g. "rule:triage:late"
+            (full control): the agent is pretrained on and kept near that policy (TD3+BC-style penalty)."""
     torch.set_num_threads(1)  # small networks: threads only add overhead
     env, eval_env = make_env(env_kw, grid, hybrid), make_env(env_kw, grid, hybrid)
-    if shaping or anchor:
-        assert hybrid == "threshold", "shaping and anchoring are defined for the threshold hybrid"
+    rule_anchor = bool(anchor) and anchor.startswith("rule:")
+    if shaping or (anchor and not rule_anchor):
+        assert hybrid == "threshold", "shaping and LLM-policy anchoring are defined for the threshold hybrid"
+    if rule_anchor:
+        assert not hybrid and not shaping, "a rule anchor gives full-control actions"
     if shaping:
         env = ShapedEnv(env, shaping, grid, gamma=EVAL_GAMMA)  # only the training env; evaluation uses the true reward
     n_act = env.action_space.shape[0]
@@ -91,10 +100,16 @@ def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, q
         warmup = 0
     agent = ALGOS[algo](gamma=gamma, seed=seed, n_obs=env.observation_space.shape[0], n_act=n_act,
                         n_split=env.n_split, anchor_weight=anchor_weight if anchor else 0.0, **agent_kw)
-    ref = load_policy(anchor) if anchor else None
+    if rule_anchor:
+        ref = heuristic(*anchor[len("rule:"):].split(":"))
 
-    def ref_action(o):
-        return to_action(thresholds(ref, o, grid, n_act))
+        def ref_action(o):  # the rule reads the environment's current state, which `o` describes
+            return np.asarray(ref(env.unwrapped), dtype=np.float32)
+    else:
+        ref = load_policy(anchor) if anchor else None
+
+        def ref_action(o):
+            return to_action(thresholds(ref, o, grid, n_act))
 
     history, t0, steps, log = [], time.perf_counter(), 0, []
     for ep in range(episodes + 1):
@@ -165,15 +180,15 @@ def main():
     p.add_argument("--out", default=None)
     p.add_argument("--env", nargs="*", default=[], metavar="NAME=VALUE")
     p.add_argument("--grid", action="store_true", help="use the 2D street grid instead of the corridor")
-    p.add_argument("--hybrid", nargs="?", const="fraction", default=False, choices=["fraction", "threshold"],
+    p.add_argument("--hybrid", nargs="?", const="fraction", default=False, choices=["fraction", "threshold", "residual"],
                    help="the agent decides migrations only (as fractions or thresholds); the triage rule splits")
     p.add_argument("--shaping", default=None, help="file with `potential(s)`: potential-based reward shaping")
-    p.add_argument("--anchor", default=None, help="file with `policy(s)`: start from it and stay near it")
+    p.add_argument("--anchor", default=None, help="file with `policy(s)` (threshold hybrid) or rule:<split>:<migration> (full control): start from it and stay near it")
     p.add_argument("--anchor-weight", type=float, default=2.5, help="TD3+BC alpha: larger trusts the critic more")
     p.add_argument("--legacy-seeds", action="store_true", help="training seeds of runs before 2026-11-20")
     p.add_argument("--eval-every", type=int, default=50, help="episodes between evaluations (for the learning curve)")
     args = p.parse_args()
-    read = lambda f: Path(f).read_text() if f else None  # noqa: E731
+    read = lambda f: f if f and f.startswith("rule:") else Path(f).read_text() if f else None  # noqa: E731
     train(args.gamma, args.seed, args.episodes, parse_env(args.env, args.grid), args.out, grid=args.grid,
           hybrid=args.hybrid, shaping=read(args.shaping), anchor=read(args.anchor), anchor_weight=args.anchor_weight,
           legacy_seeds=args.legacy_seeds, eval_every=args.eval_every, algo=args.algo)

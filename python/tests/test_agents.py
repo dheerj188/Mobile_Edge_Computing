@@ -71,3 +71,29 @@ def test_per_service_delays_follow_the_capstone_convention():
     d = service_delays(n, delay, np.array([1.0, 0, 0]))  # and one migrating user of service 1
     assert d["delay_1"] == pytest.approx((2 * 0.3 + 0.5 + 0.5) / 4)
     assert d["delay_2"] == 0.0 and d["delay_3"] == 0.0
+
+
+def test_residual_control_at_zero_correction_is_the_hybrid():
+    from mec.hybrid import HybridEnv, ResidualEnv
+    hyb, res = HybridEnv(ClosedLoopEnv(c_mig=0.5)), ResidualEnv(ClosedLoopEnv(c_mig=0.5))
+    rng = np.random.default_rng(0)
+    hyb.reset(seed=3), res.reset(seed=3)
+    for _ in range(40):
+        mig = rng.uniform(0, 1, 3)
+        r1, r2 = hyb.step(mig)[1], res.step(np.concatenate([np.full(res.n_corr, 0.5), mig]))[1]
+        assert r1 == pytest.approx(r2)
+
+
+def test_residual_corrections_stay_on_the_simplex_and_can_revive_a_zero_share():
+    from mec.hybrid import ResidualEnv
+    env = ResidualEnv(ClosedLoopEnv())
+    base = np.tile([1.0, 0.0, 0.0], 6)
+    out = env.correct(base, np.tile([0.0, 1.0, 1.0], 6))
+    assert np.allclose(out.reshape(-1, 3).sum(1), 1) and (out >= 0).all() and (out.reshape(-1, 3)[:, 1] > 0).all()
+    assert np.allclose(env.correct(base, np.full(18, 0.5)), base)
+
+
+def test_rule_anchor_trains_full_control():
+    hist = train(0.98, 0, 4, {"c_mig": 0.5}, eval_every=2, warmup=60, quiet=True, anchor="rule:triage:late",
+                 eval_seeds=[1000], hidden=32, batch=32)
+    assert len(hist) == 3 and all(np.isfinite(h["eval_return"]) for h in hist)

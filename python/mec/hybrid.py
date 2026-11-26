@@ -19,6 +19,7 @@ import gymnasium as gym
 import numpy as np
 
 from .baselines import SPLIT
+from .env import N_SERVICE
 
 THETA_LO, THETA_HI = -1.0, 3.0
 
@@ -52,3 +53,32 @@ class HybridEnv(gym.Wrapper):
 
     def step(self, a):
         return self.env.step(self.full_action(a))
+
+
+class ResidualEnv(HybridEnv):
+    """Residual control: the agent corrects the triage split and decides the migrations (as "fraction").
+
+    Action: n_split corrections c in [0, 1] followed by one migration fraction per group. With r the triage
+    split, share i of split group j gets weight max((r_i + FLOOR) e^(SCALE (2 c_i - 1)) - FLOOR, 0), and the
+    weights are normalised per group. A correction of 0.5 gives exactly the triage split (HybridEnv), so an
+    untrained agent (sigmoid outputs near 0.5) starts near the hybrid policy; a share the rule sets to 0 can
+    still grow (up to FLOOR (e^SCALE - 1) before normalising), and a share can at most shrink to 0.
+    """
+    FLOOR, SCALE = 0.02, 2.0
+
+    def __init__(self, env, split="triage"):
+        super().__init__(env, "fraction", split)
+        self.n_corr = env.n_split
+        self.action_space = gym.spaces.Box(0.0, 1.0, (env.action_space.shape[0],), np.float32)
+
+    def full_action(self, a):
+        a = np.clip(np.asarray(a, dtype=np.float64).reshape(-1), 0.0, 1.0)
+        corr, mig = a[:self.n_corr], a[self.n_corr:]
+        base = self.split(self.env.unwrapped, mig)
+        return np.concatenate([self.correct(base, corr), mig])
+
+    def correct(self, base, corr):
+        b = base.reshape(-1, N_SERVICE)
+        w = np.maximum((b + self.FLOOR) * np.exp(self.SCALE * (2 * corr.reshape(b.shape) - 1)) - self.FLOOR, 0.0)
+        tot = w.sum(1, keepdims=True)
+        return np.where(tot > 0, w / np.where(tot > 0, tot, 1), b).ravel()

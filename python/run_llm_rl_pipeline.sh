@@ -9,13 +9,16 @@
 cd "$(dirname "$0")" || exit 1
 R=runs/llm_rl
 ENV="c_mig=0.5 group_obs=1"
-echo "=== reward search ($(date '+%H:%M'))"
-caffeinate -is .venv/bin/python llm_reward_search.py --grid --env $ENV --resume --out $R/reward_search > $R/reward_search.log 2>&1
-tail -2 $R/reward_search.log
+SEEDS=${SEEDS:-"0 1 2"}  # e.g. SEEDS="3 4 5 6 7 8 9" sh run_llm_rl_pipeline.sh
+if [ ! -f $R/reward_search/best_potential.py ]; then  # the search calls the API: run it only once
+    echo "=== reward search ($(date '+%H:%M'))"
+    caffeinate -is .venv/bin/python llm_reward_search.py --grid --env $ENV --resume --out $R/reward_search > $R/reward_search.log 2>&1
+    tail -2 $R/reward_search.log
+fi
 
 echo "=== TD3 runs ($(date '+%H:%M'))"
 {
-    for s in 0 1 2; do
+    for s in $SEEDS; do
         echo "plain $s"
         echo "anchor_rule $s --anchor $R/anchor_rule.py"
         echo "anchor_llm $s --anchor $R/anchor_llm.py"
