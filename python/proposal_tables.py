@@ -25,15 +25,16 @@ SETTINGS = {  # name: (run group, baseline file, index in that file)
     "backhaul 0.05": ("sweep_backhaul0.05", "baselines_backhaul.json", 0),
     "backhaul 0.2": ("sweep_backhaul0.2", "baselines_backhaul.json", 1),
 }
-MAIN_POLICIES = ["hybrid_td3_g0.98", "hybrid_ppo_g0.98", "full_td3_g0.98", "hybrid_td3_g0.0"]
+MAIN_POLICIES = ["residual_td3_g0.98", "hybrid_td3_g0.98", "hybrid_ppo_g0.98", "full_td3_g0.98", "hybrid_td3_g0.0"]
+SWEEP_POLICIES = ["residual_td3_g0.98", "hybrid_td3_g0.98"]
 
 
 def episode_returns(run_dir):
     torch.set_num_threads(1)
     meta = json.loads((Path(run_dir) / "history.json").read_text())
-    env = make_env(meta["env"], False, meta["hybrid"])
-    agent = ALGOS[meta["algo"]](gamma=meta["gamma"], seed=0, n_obs=env.observation_space.shape[0],
-                                n_act=env.action_space.shape[0], n_split=env.n_split, **meta["agent"])
+    env = make_env(meta["env"], meta.get("grid", False), meta["hybrid"])
+    agent = ALGOS[meta.get("algo", "td3")](gamma=meta["gamma"], seed=0, n_obs=env.observation_space.shape[0],
+                                n_act=env.action_space.shape[0], n_split=env.n_split, **meta.get("agent", {}))
     agent.actor.load_state_dict(torch.load(Path(run_dir) / "actor.pt"))
     out = []
     for seed in EVAL_SEEDS:
@@ -53,7 +54,7 @@ def paired_ci(a, b, rng, n=10000):
 
 
 def main():
-    jobs = [(s, p) for s, (g, _, _) in SETTINGS.items() for p in (MAIN_POLICIES if g == "main" else ["hybrid_td3_g0.98"])]
+    jobs = [(s, p) for s, (g, _, _) in SETTINGS.items() for p in (MAIN_POLICIES if g == "main" else SWEEP_POLICIES)]
     dirs = [[ROOT / SETTINGS[s][0] / f"{p}_s{k}" for k in range(10)] for s, p in jobs]
     with ProcessPoolExecutor(5) as pool:
         per_seed = list(pool.map(episode_returns, [d for ds in dirs for d in ds]))

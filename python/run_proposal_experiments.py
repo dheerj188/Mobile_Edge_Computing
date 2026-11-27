@@ -22,6 +22,7 @@ ROOT = Path("runs/proposal")
 MAIN_ENV = {"c_mig": 0.5}
 SEEDS = range(10)
 EPISODES = 1500
+FINETUNE_GROUPS = ("main", "sweep_arrival6.5")
 SWEEPS = (("cmig0.2", {"c_mig": 0.2}), ("cmig1.0", {"c_mig": 1.0}), ("arrival3.5", {"arrival_rate": 3.5}),
           ("arrival6.5", {"arrival_rate": 6.5}), ("backhaul0.05", {"backhaul": 0.05}), ("backhaul0.2", {"backhaul": 0.2}))
 
@@ -46,6 +47,20 @@ def jobs():
         for s in SEEDS:
             out.append((group, "residual_td3_g0.98", dict(algo="td3", gamma=0.98, hybrid="residual",
                                                           env={**MAIN_ENV, **change}), s))
+    # fine-tuning: residual control started from the trained hybrid TD3 of the same seed and setting (the
+    # critic learns alone for the first 400 episodes = 16,000 updates); FINETUNE_GROUPS lists where it is run
+    for group in FINETUNE_GROUPS:
+        for s in SEEDS:
+            out.append((group, "finetune_td3_g0.98", dict(algo="td3", gamma=0.98, hybrid="residual",
+                                                         env={**MAIN_ENV, **dict(SWEEPS).get(group[6:], {})},
+                                                         init_actor=str(ROOT / group / f"hybrid_td3_g0.98_s{s}" / "actor.pt"),
+                                                         freeze_actor=16_000), s))
+        for alpha in (2.5, 0.25):  # the same, kept near the starting policy (TD3+BC alpha; smaller = closer)
+            for s in SEEDS:
+                out.append((group, f"finetune_anchored{alpha}_td3_g0.98",
+                            dict(algo="td3", gamma=0.98, hybrid="residual", env={**MAIN_ENV, **dict(SWEEPS).get(group[6:], {})},
+                                 init_actor=str(ROOT / group / f"hybrid_td3_g0.98_s{s}" / "actor.pt"),
+                                 freeze_actor=16_000, anchor="init", anchor_weight=alpha), s))
     return out
 
 
@@ -62,8 +77,9 @@ def run(job):
             train_dqn(seed, EPISODES, cfg["env"], out, eval_every=100, gamma=cfg["gamma"])
         else:
             from train_td3 import train
+            extra = {k: cfg[k] for k in ("init_actor", "freeze_actor", "anchor", "anchor_weight") if k in cfg}
             train(cfg["gamma"], seed, EPISODES, cfg["env"], out, eval_every=100, quiet=True, hybrid=cfg["hybrid"],
-                  algo=cfg["algo"])
+                  algo=cfg["algo"], **extra)
         return out, "done", time.time() - t0
     except Exception:  # noqa: BLE001 - record and keep the other runs going
         (out.parent / f"{out.name}.error.txt").write_text(traceback.format_exc())

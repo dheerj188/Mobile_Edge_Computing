@@ -47,11 +47,14 @@ def replay(job):
             n_mig = res["n_mig"][0]
             tte = [float(x) for k in range(len(n_mig)) for x in p["tte"][p["cand"][k][:n_mig[k]]]]
             n_cand = int(sum(len(c) for c in p["cand"]))
+            free_b = float(cfg.crb_b - base.bg)  # CRBs of server B left by its background load
+            tte_by_service = [[float(x) for x in p["tte"][p["cand"][k][:n_mig[k]]]] for k in range(len(n_mig))]
+            load_a = int((base.host == 0).sum())  # instances on A before migrating
             obs, r, done, _, info = env.step(a)
             utility = float((res["n"] * res["utility"]).sum())
             log.append(dict(info, episode=seed, t=t, reward=float(r), utility_total=utility, mig_cost=cfg.c_mig * float(n_mig.sum()),
                             backlog_cost=cfg.c_backlog * float(res["backlog"].sum()), migrated_tte=tte,
-                            candidates=n_cand, frac=[float(f) for f in frac]))
+                            candidates=n_cand, free_b=free_b, tte_by_service=tte_by_service, load_a=load_a, frac=[float(f) for f in frac]))
             t += 1
     return log
 

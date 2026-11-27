@@ -38,14 +38,15 @@ class Actor(nn.Module):
 class TD3:
     def __init__(self, gamma=0.98, hidden=256, lr=3e-4, tau=0.005, batch=256, buffer=200_000, explore=0.5,
                  smooth=0.2, smooth_clip=0.5, delay=2, reward_scale=0.05, seed=0, n_obs=N_OBS, n_act=N_ACT,
-                 n_split=N_SPLIT, anchor_weight=0.0, n_critics=2):
+                 n_split=N_SPLIT, anchor_weight=0.0, n_critics=2, freeze_actor=0):
         """anchor_weight > 0 keeps the actor near a reference policy, whose actions are passed to store():
         actor loss = -lam * Q + |pi(s) - a_ref(s)|^2 with lam = anchor_weight / mean|Q|, as in TD3+BC
         (Fujimoto and Gu, 2021). A larger anchor_weight trusts the critic more.
-        n_critics=1, delay=1, smooth=0 gives DDPG (Lillicrap et al., 2016) with the same networks."""
+        n_critics=1, delay=1, smooth=0 gives DDPG (Lillicrap et al., 2016) with the same networks.
+        freeze_actor: number of critic updates before the actor starts learning (for a warm-started actor)."""
         torch.manual_seed(seed)
         self.rng = np.random.default_rng(seed)
-        self.n_act = n_act
+        self.n_act, self.freeze_actor = n_act, freeze_actor
         self.actor = Actor(hidden, n_obs, n_act, n_split)
         self.critics = nn.ModuleList([mlp(n_obs + n_act, 1, hidden) for _ in range(n_critics)])
         self.actor_t, self.critics_t = copy.deepcopy(self.actor), copy.deepcopy(self.critics)
@@ -106,7 +107,9 @@ class TD3:
         critic_loss.backward()
         self.critic_opt.step()
         self.n_updates += 1
-        if self.n_updates % self.delay == 0:
+        if self.n_updates % self.delay == 0 and self.n_updates <= self.freeze_actor:
+            self._soft_update()
+        elif self.n_updates % self.delay == 0:
             if self.anchor_mem is None:
                 actor_loss = -self.critics[0](torch.cat([s, self.actor(s)], 1)).mean()
             else:
@@ -117,7 +120,24 @@ class TD3:
             self.actor_opt.zero_grad()
             actor_loss.backward()
             self.actor_opt.step()
-            with torch.no_grad():
-                for net, net_t in ((self.actor, self.actor_t), (self.critics, self.critics_t)):
-                    for p, p_t in zip(net.parameters(), net_t.parameters()):
-                        p_t.mul_(1 - self.tau).add_(self.tau * p)
+            self._soft_update()
+
+    def _soft_update(self):
+        with torch.no_grad():
+            for net, net_t in ((self.actor, self.actor_t), (self.critics, self.critics_t)):
+                for p, p_t in zip(net.parameters(), net_t.parameters()):
+                    p_t.mul_(1 - self.tau).add_(self.tau * p)
+
+    def warm_start_residual(self, hybrid_actor_state):
+        """Start a residual-control actor (corrections, then migrations) from a trained hybrid actor: the
+        migration outputs copy the hybrid's, the correction logits start at exactly 0 (corrections 0.5), so the
+        untrained residual policy is the hybrid policy."""
+        net, n_mig = self.actor.net, hybrid_actor_state["net.4.bias"].shape[0]
+        with torch.no_grad():
+            for i in (0, 2):
+                net[i].weight.copy_(hybrid_actor_state[f"net.{i}.weight"])
+                net[i].bias.copy_(hybrid_actor_state[f"net.{i}.bias"])
+            net[4].weight.zero_(), net[4].bias.zero_()
+            net[4].weight[-n_mig:] = hybrid_actor_state["net.4.weight"]
+            net[4].bias[-n_mig:] = hybrid_actor_state["net.4.bias"]
+        self.actor_t.load_state_dict(self.actor.state_dict())

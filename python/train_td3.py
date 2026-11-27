@@ -19,6 +19,7 @@ comma-separated values, e.g. `--grid --env exit_weights=0.7,0.1,0.1,0.1`. `--gri
 Whatever gamma the agent is trained with, the evaluation return is discounted with 0.98.
 """
 import argparse
+import copy
 import json
 import time
 from pathlib import Path
@@ -82,17 +83,22 @@ def make_env(env_kw, grid=False, hybrid=False):
 
 def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, quiet=False, grid=False, hybrid=False,
           shaping=None, anchor=None, anchor_weight=2.5, bc_steps=1000, eval_seeds=EVAL_SEEDS, legacy_seeds=False,
-          algo="td3", **agent_kw):
+          algo="td3", init_actor=None, **agent_kw):
     """shaping: Python source of `potential(s)` (threshold hybrid only).
     anchor: Python source of `policy(s)` (threshold hybrid), or "rule:<split>:<migration>", e.g. "rule:triage:late"
-            (full control): the agent is pretrained on and kept near that policy (TD3+BC-style penalty)."""
+            (full control): the agent is pretrained on and kept near that policy (TD3+BC-style penalty), or
+            "init" (with init_actor): kept near the warm-started policy.
+    init_actor: actor.pt of a trained fraction-hybrid TD3 run to start a residual-control agent from (no random
+            warmup; pass freeze_actor=<critic updates> to let the critic learn before the actor moves)."""
     torch.set_num_threads(1)  # small networks: threads only add overhead
     env, eval_env = make_env(env_kw, grid, hybrid), make_env(env_kw, grid, hybrid)
     rule_anchor = bool(anchor) and anchor.startswith("rule:")
-    if shaping or (anchor and not rule_anchor):
+    if shaping or (anchor and not rule_anchor and anchor != "init"):
         assert hybrid == "threshold", "shaping and LLM-policy anchoring are defined for the threshold hybrid"
     if rule_anchor:
         assert not hybrid and not shaping, "a rule anchor gives full-control actions"
+    if anchor == "init":
+        assert hybrid == "residual", 'anchor="init" anchors a warm-started residual agent to its starting policy'
     if shaping:
         env = ShapedEnv(env, shaping, grid, gamma=EVAL_GAMMA)  # only the training env; evaluation uses the true reward
     n_act = env.action_space.shape[0]
@@ -100,7 +106,18 @@ def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, q
         warmup = 0
     agent = ALGOS[algo](gamma=gamma, seed=seed, n_obs=env.observation_space.shape[0], n_act=n_act,
                         n_split=env.n_split, anchor_weight=anchor_weight if anchor else 0.0, **agent_kw)
-    if rule_anchor:
+    if init_actor:
+        assert hybrid == "residual" and algo == "td3", "warm starts are defined for residual-control TD3"
+        agent.warm_start_residual(torch.load(init_actor))
+        warmup = 0
+    if anchor == "init":  # stay near the warm-started policy (conservative fine-tuning)
+        assert init_actor, 'anchor="init" needs init_actor'
+        ref = copy.deepcopy(agent.actor).requires_grad_(False)
+
+        def ref_action(o):
+            with torch.no_grad():
+                return ref(torch.as_tensor(o).unsqueeze(0))[0].numpy()
+    elif rule_anchor:
         ref = heuristic(*anchor[len("rule:"):].split(":"))
 
         def ref_action(o):  # the rule reads the environment's current state, which `o` describes
@@ -154,7 +171,8 @@ def train(gamma, seed, episodes, env_kw, out=None, eval_every=50, warmup=2000, q
         with open(out / "history.json", "w") as f:
             json.dump(dict(algo=algo, gamma=gamma, seed=seed, grid=grid, hybrid=hybrid, env=env_kw, agent=agent_kw,
                            shaping=shaping, anchor=anchor, anchor_weight=anchor_weight if anchor else None,
-                           legacy_seeds=legacy_seeds, history=history), f, indent=1)
+                           legacy_seeds=legacy_seeds, init_actor=str(init_actor) if init_actor else None,
+                           history=history), f, indent=1)
     return history
 
 
