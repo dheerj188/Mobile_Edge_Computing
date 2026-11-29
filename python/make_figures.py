@@ -99,7 +99,7 @@ def learning_curves():
 
 def sweeps():
     rows = json.loads(Path("results/proposal/rl_vs_baselines.json").read_text())
-    policies = [p for p in ("hybrid_td3_g0.98", "finetune_td3_g0.98") if any(r["policy"] == p for r in rows)]
+    policies = ["hybrid_td3_g0.98"]
     settings = list(dict.fromkeys(r["setting"] for r in rows))
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.2), sharey=True)
     for ax, ref, title in ((axes[0], "best rule", "RL − best rule"), (axes[1], "oracle:late", "RL − myopic oracle")):

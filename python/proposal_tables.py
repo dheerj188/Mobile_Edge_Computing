@@ -27,6 +27,7 @@ SETTINGS = {  # name: (run group, baseline file, index in that file)
 }
 MAIN_POLICIES = ["residual_td3_g0.98", "hybrid_td3_g0.98", "hybrid_ppo_g0.98", "full_td3_g0.98", "hybrid_td3_g0.0"]
 SWEEP_POLICIES = ["residual_td3_g0.98", "hybrid_td3_g0.98"]
+FINETUNE = ["finetune_td3_g0.98", "finetune_anchored2.5_td3_g0.98", "finetune_anchored0.25_td3_g0.98"]  # main, arrival 6.5
 
 
 def episode_returns(run_dir):
@@ -54,7 +55,8 @@ def paired_ci(a, b, rng, n=10000):
 
 
 def main():
-    jobs = [(s, p) for s, (g, _, _) in SETTINGS.items() for p in (MAIN_POLICIES if g == "main" else SWEEP_POLICIES)]
+    jobs = [(s, p) for s, (g, _, _) in SETTINGS.items() for p in (MAIN_POLICIES if g == "main" else SWEEP_POLICIES) + FINETUNE
+            if (ROOT / g / f"{p}_s0" / "history.json").exists()]
     dirs = [[ROOT / SETTINGS[s][0] / f"{p}_s{k}" for k in range(10)] for s, p in jobs]
     with ProcessPoolExecutor(5) as pool:
         per_seed = list(pool.map(episode_returns, [d for ds in dirs for d in ds]))
