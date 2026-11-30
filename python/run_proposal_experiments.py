@@ -61,6 +61,11 @@ def jobs():
                             dict(algo="td3", gamma=0.98, hybrid="residual", env={**MAIN_ENV, **dict(SWEEPS).get(group[6:], {})},
                                  init_actor=str(ROOT / group / f"hybrid_td3_g0.98_s{s}" / "actor.pt"),
                                  freeze_actor=16_000, anchor="init", anchor_weight=alpha), s))
+    # RL migration with the per-slot oracle's split, trained that way (slow: about 40 ms per slot)
+    for group in FINETUNE_GROUPS:
+        for s in SEEDS:
+            out.append((group, "oraclesplit_td3_g0.98", dict(algo="td3", gamma=0.98, hybrid="oracle",
+                                                            env={**MAIN_ENV, **dict(SWEEPS).get(group[6:], {})}), s))
     return out
 
 

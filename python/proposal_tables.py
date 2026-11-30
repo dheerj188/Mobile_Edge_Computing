@@ -30,7 +30,7 @@ SWEEP_POLICIES = ["residual_td3_g0.98", "hybrid_td3_g0.98"]
 FINETUNE = ["finetune_td3_g0.98", "finetune_anchored2.5_td3_g0.98", "finetune_anchored0.25_td3_g0.98"]  # main, arrival 6.5
 
 
-def episode_returns(run_dir):
+def episode_returns(run_dir, seeds=EVAL_SEEDS):
     torch.set_num_threads(1)
     meta = json.loads((Path(run_dir) / "history.json").read_text())
     env = make_env(meta["env"], meta.get("grid", False), meta["hybrid"])
@@ -38,7 +38,7 @@ def episode_returns(run_dir):
                                 n_act=env.action_space.shape[0], n_split=env.n_split, **meta.get("agent", {}))
     agent.actor.load_state_dict(torch.load(Path(run_dir) / "actor.pt"))
     out = []
-    for seed in EVAL_SEEDS:
+    for seed in seeds:
         obs, _ = env.reset(seed=seed)
         g, t, done = 0.0, 0, False
         while not done:

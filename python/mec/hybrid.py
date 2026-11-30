@@ -4,7 +4,8 @@
     env = HybridEnv(GridEnv(c_mig=0.5, group_obs=True), "threshold")  # 12 (one per direction and service)
 
 Each slot, the migration decisions come from the agent and the BRB and CRB splits from `split` (default
-"triage": BRBs by users x data size, CRBs by exhaustive search given those migrations). The rule-based
+"triage": BRBs by users x data size, CRBs by exhaustive search given those migrations; "oracle": the per-slot
+oracle's splits given those migrations, about 40 ms per slot). The rule-based
 policies `triage:<migration rule>` use exactly the same splits, so any difference between them and an
 agent on this wrapper comes from the migration decisions alone.
 
@@ -28,6 +29,14 @@ def theta_of(a):
     return THETA_LO + np.clip(a, 0.0, 1.0) * (THETA_HI - THETA_LO)
 
 
+def oracle_split(env, mig):
+    """The per-slot oracle's BRB and CRB splits given the migrations (CMA-ES on the true simulator, as `oracle:late`)."""
+    from .baselines import SlotOracle  # local: baselines imports nothing from here, but keep the module light
+    oracle = SlotOracle(None)
+    oracle.migration = lambda e: mig
+    return oracle(env)[:env.n_split]
+
+
 class HybridEnv(gym.Wrapper):
     n_split = 0  # the agent outputs no split, only migration decisions
 
@@ -35,7 +44,7 @@ class HybridEnv(gym.Wrapper):
         super().__init__(env)
         assert mig_action in ("fraction", "threshold")
         self.mig_action = mig_action
-        self.split = SPLIT[split]
+        self.split = oracle_split if split == "oracle" else SPLIT[split]
         n_mig = env.action_space.shape[0] - env.n_split
         self.action_space = gym.spaces.Box(0.0, 1.0, (n_mig,), np.float32)
 

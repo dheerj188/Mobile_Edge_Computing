@@ -74,10 +74,13 @@ def evaluate(agent, env, seeds=EVAL_SEEDS):
 
 def make_env(env_kw, grid=False, hybrid=False):
     """hybrid: False (full control), how the agent's migration action is read ("fraction" / "threshold";
-    True = "fraction"), or "residual" (corrections to the triage split plus migration fractions)."""
+    True = "fraction"), "residual" (corrections to the triage split plus migration fractions), or "oracle"
+    (migration fractions; the per-slot oracle splits)."""
     env = GridEnv(**env_kw) if grid else ClosedLoopEnv(**env_kw)
     if hybrid == "residual":
         return ResidualEnv(env)
+    if hybrid == "oracle":  # the agent migrates (fractions), the per-slot oracle splits
+        return HybridEnv(env, "fraction", split="oracle")
     return HybridEnv(env, "fraction" if hybrid is True else hybrid) if hybrid else env
 
 
@@ -198,7 +201,7 @@ def main():
     p.add_argument("--out", default=None)
     p.add_argument("--env", nargs="*", default=[], metavar="NAME=VALUE")
     p.add_argument("--grid", action="store_true", help="use the 2D street grid instead of the corridor")
-    p.add_argument("--hybrid", nargs="?", const="fraction", default=False, choices=["fraction", "threshold", "residual"],
+    p.add_argument("--hybrid", nargs="?", const="fraction", default=False, choices=["fraction", "threshold", "residual", "oracle"],
                    help="the agent decides migrations only (as fractions or thresholds); the triage rule splits")
     p.add_argument("--shaping", default=None, help="file with `potential(s)`: potential-based reward shaping")
     p.add_argument("--anchor", default=None, help="file with `policy(s)` (threshold hybrid) or rule:<split>:<migration> (full control): start from it and stay near it")
