@@ -27,7 +27,7 @@ SETTINGS = {  # name: (run group, baseline file, index in that file)
 }
 MAIN_POLICIES = ["residual_td3_g0.98", "hybrid_td3_g0.98", "hybrid_ppo_g0.98", "full_td3_g0.98", "hybrid_td3_g0.0"]
 SWEEP_POLICIES = ["residual_td3_g0.98", "hybrid_td3_g0.98"]
-FINETUNE = ["finetune_td3_g0.98", "finetune_anchored2.5_td3_g0.98", "finetune_anchored0.25_td3_g0.98"]  # main, arrival 6.5
+FINETUNE = ["oraclesplit_td3_g0.98", "finetune_td3_g0.98", "finetune_anchored2.5_td3_g0.98", "finetune_anchored0.25_td3_g0.98"]  # main, arrival 6.5 only (oraclesplit = trained with the per-slot oracle split)
 
 
 def episode_returns(run_dir, seeds=EVAL_SEEDS):
