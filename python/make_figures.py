@@ -87,7 +87,7 @@ def learning_curves():
         ax.fill_between(x, m - 1.96 * se, m + 1.96 * se, color=C[i], alpha=0.15, linewidth=0)
         ax.plot(x, m, color=C[i], label=label)
     ax.set_xlim(0, 1500)
-    for key, label, style, va in (("oracle:late", "myopic oracle", ":", "bottom"), ("triage:late", "best rule", "--", "top")):
+    for key, label, style, va in (("oracle:late", "oracle:late", ":", "bottom"), ("triage:late", "best rule (triage:late)", "--", "top")):
         reference(ax, base[key]["return"], label, style, va)
     ax.set_xlabel("training episode")
     ax.set_ylabel("discounted return, 20 test episodes")
@@ -99,10 +99,12 @@ def learning_curves():
 
 def sweeps():
     rows = json.loads(Path("results/proposal/rl_vs_baselines.json").read_text())
-    policies = ["hybrid_td3_g0.98"]
+    policies = ["hybrid_td3_g0.98", "oraclesplit_td3_g0.98"]  # the second exists for main and arrival 6.5 only
     settings = list(dict.fromkeys(r["setting"] for r in rows))
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.2), sharey=True)
-    for ax, ref, title in ((axes[0], "best rule", "RL − best rule"), (axes[1], "oracle:late", "RL − myopic oracle")):
+    LABELS = {"hybrid_td3_g0.98": "hybrid TD3 (triage split)", "oraclesplit_td3_g0.98": "TD3 trained with the optimised split"}
+    labelled = {}
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.4), sharey=True)
+    for ax, ref, title in ((axes[0], "best rule", "RL − best rule"), (axes[1], "oracle:late", "RL − oracle:late")):
         for j, p in enumerate(policies):
             for i, s in enumerate(settings):
                 r = next((r for r in rows if r["setting"] == s and r["policy"] == p), None)
@@ -112,23 +114,27 @@ def sweeps():
                 d, (lo, hi) = r[k]["diff"], r[k]["ci"]
                 y = i + (j - (len(policies) - 1) / 2) * 0.25
                 ax.errorbar(d, y, xerr=[[d - lo], [hi - d]], fmt="o", color=C[j], markersize=5, elinewidth=1.5, capsize=2,
-                            label=("hybrid TD3" if p.startswith("hybrid") else "fine-tuned residual TD3") if i == 0 else None)
+                            label=LABELS[p] if not labelled.get((ax, p)) else None)
+                labelled[(ax, p)] = True
         ax.axvline(0, color=INK2, linewidth=1)
         ax.set_title(title, loc="left")
         ax.set_xlabel("difference in return (95% paired CI)")
         ax.grid(axis="y", visible=False)
-    axes[0].set_yticks(range(len(settings)), settings)
+    names = {"main (c_mig 0.5)": "main (c_m 0.5, load 5)", "c_mig 0.2": "c_m 0.2", "c_mig 1.0": "c_m 1.0", "arrival 3.5": "load 3.5",
+             "arrival 6.5": "load 6.5", "backhaul 0.05": "backhaul 0.05 s", "backhaul 0.2": "backhaul 0.2 s"}
+    axes[0].set_yticks(range(len(settings)), [names.get(x, x) for x in settings])
     axes[0].invert_yaxis()
     if len(policies) > 1:
-        axes[1].legend(loc="lower right", fontsize=8)
-    fig.tight_layout()
+        h, l = axes[0].get_legend_handles_labels()
+        fig.legend(h, l, loc="lower center", ncol=2, fontsize=8)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     fig.savefig(OUT / "sweeps.png", dpi=200)
 
 
 def grid_llm():
     d = json.loads(Path("results/llm_rl/llm_rl_10seeds.json").read_text())
     names = ["best rule (triage:edge)", "myopic oracle (oracle:edge)", "LLM policy alone"]
-    labels = ["best rule", "myopic oracle", "LLM policy alone"] + [v["label"].replace("TD3 anchored to the", "TD3 →")
+    labels = ["best rule (triage:edge)", "oracle:edge", "LLM policy alone"] + [v["label"].replace("TD3 anchored to the", "TD3 →")
                                                                     .replace("+ shaping", "+ shaping")
                                                                     for v in d["variants"]]
     vals = [np.mean(d["references"][n]) for n in names] + [v["mean"] for v in d["variants"]]
