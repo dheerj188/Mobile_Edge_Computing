@@ -1,11 +1,14 @@
 """Figures for the report, from the files in results/ (and runs/proposal for the learning curves).
 
-Each figure is drawn at the size it is printed in the IEEE two-column paper (one column = 3.5 in, the full
-page width = 7.16 in), with the paper's font, so LaTeX includes it without scaling. Vector PDF for the paper,
-PNG for quick viewing.
+Each figure is drawn at the size it is printed, with the paper's font (Times), so LaTeX includes it without
+scaling. Two layouts:
+  ieee     IEEE two-column paper: one column = 3.5 in, full page width = 7.16 in   -> results/figures/
+  neurips  NeurIPS single-column paper: text width = 5.5 in; "narrow" figures 4.2 in -> results/figures/neurips/
+Vector PDF for the paper, PNG for quick viewing.
 
-    .venv/bin/python make_figures.py          # writes results/figures/*.pdf and *.png
+    .venv/bin/python make_figures.py --style neurips
 """
+import argparse
 import json
 import warnings
 from pathlib import Path
@@ -17,7 +20,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 OUT = Path("results/figures")
-COL, PAGE = 3.5, 7.16  # IEEE column and text widths, inches
+COL, PAGE = 3.5, 7.16  # narrow and wide figure widths, inches (IEEE defaults; main() switches for NeurIPS)
+NEURIPS = False
 # Categorical slots in fixed order (validated reference palette), text and grid tokens.
 C = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 INK, INK2, MUTED, GRID = "#111111", "#444444", "#8a8984", "#e6e5e1"
@@ -53,7 +57,7 @@ def gamma_reversal():
     cl = {g: [r["final"]["eval_return"] for r in runs if r["group"] == "main"
               and r["run"].startswith(f"hybrid_td3_g{g}_s")] for g in (0.98, 0.0)}
     base = json.loads(Path("results/proposal/baselines_main.json").read_text())[0]["table"]
-    fig, axes = plt.subplots(1, 2, figsize=(COL, 1.85))
+    fig, axes = plt.subplots(1, 2, figsize=(COL, 2.1 if NEURIPS else 1.85))
     for ax, data, title, ref, ref_label, top in (
             (axes[0], ol, "(a) Open loop (capstone)", d["heuristics"]["proportional"]["mean"], "proportional\nrule 535", 760),
             (axes[1], cl, "(b) Closed loop (ours)", base["triage:late"]["return"], "best rule 1153", 1400)):
@@ -85,7 +89,7 @@ def learning_curves():
     series = [("hybrid_td3_g0.98", "hybrid TD3"), ("hybrid_ppo_g0.98", "hybrid PPO"), ("hybrid_sac_g0.98", "hybrid SAC"),
               ("full_td3_g0.98", "full TD3"), ("full_ppo_g0.98", "full PPO"), ("full_ddpg_g0.98", "full DDPG (fixed)"),
               ("full_ddpg_capstone_g0.98", "capstone DDPG")]
-    fig, ax = plt.subplots(figsize=(PAGE, 2.35))
+    fig, ax = plt.subplots(figsize=(PAGE, 3.0 if NEURIPS else 2.35))
     for i, (name, label) in enumerate(series):
         c = np.array([r["curve"] for r in runs if r["group"] == "main" and r["run"].startswith(name + "_s")])
         x = np.arange(c.shape[1]) * 100
@@ -100,7 +104,10 @@ def learning_curves():
     ax.set_ylim(560, 1230)
     ax.set_xlabel("training episode")
     ax.set_ylabel("discounted return\n(20 test episodes)")
-    ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5), handlelength=2.4)
+    if NEURIPS:  # 5.5 in is too narrow for a legend at the side
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3, handlelength=2.4, columnspacing=1.2)
+    else:
+        ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5), handlelength=2.4)
     fig.tight_layout()
     save(fig, "learning_curves")
 
@@ -113,7 +120,7 @@ def sweeps():
              "arrival 3.5": "load 3.5", "arrival 6.5": "load 6.5", "backhaul 0.05": "backhaul 0.05 s",
              "backhaul 0.2": "backhaul 0.2 s"}
     settings = list(dict.fromkeys(r["setting"] for r in rows))
-    fig, axes = plt.subplots(1, 2, figsize=(PAGE, 2.3), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(PAGE, 2.6 if NEURIPS else 2.3), sharey=True)
     for ax, ref, title in ((axes[0], "best rule", "(a) RL $-$ best rule"), (axes[1], "oracle:late", "(b) RL $-$ oracle:late")):
         for j, p in enumerate(policies):
             for i, s in enumerate(settings):
@@ -127,12 +134,12 @@ def sweeps():
                             capsize=1.5, label=labels[p] if i in (0,) else None)
         ax.axvline(0, color=INK, linewidth=0.7)
         ax.set_title(title)
-        ax.set_xlabel("difference in discounted return (95% paired CI)")
+        ax.set_xlabel("difference in return (95% paired CI)" if NEURIPS else "difference in discounted return (95% paired CI)")
         ax.grid(axis="y", visible=False)
     axes[0].set_yticks(range(len(settings)), [names.get(x, x) for x in settings])
     axes[0].invert_yaxis()
     h, lab = axes[0].get_legend_handles_labels()
-    fig.legend(h, lab, loc="upper center", ncol=2, bbox_to_anchor=(0.55, 1.06))
+    fig.legend(h, lab, loc="upper center", ncol=2, bbox_to_anchor=(0.6, 1.07 if NEURIPS else 1.06))
     fig.tight_layout()
     save(fig, "sweeps")
 
@@ -147,7 +154,7 @@ def grid_llm():
     vals = [np.mean(d["references"][n]) for n in names] + [v["mean"] for v in d["variants"]]
     errs = [None] * 3 + [ci(v["per_seed"]) for v in d["variants"]]
     order = np.argsort(vals)
-    fig, ax = plt.subplots(figsize=(COL, 2.0))
+    fig, ax = plt.subplots(figsize=(COL, 2.2 if NEURIPS else 2.0))
     for row, i in enumerate(order):
         is_ref = i < 3
         ax.barh(row, vals[i], height=0.62, color=MUTED if is_ref else C[0])
@@ -168,7 +175,7 @@ def behaviour():
     b = json.loads(Path("results/proposal/behaviour.json").read_text())
     bins = list(b["hybrid_td3_g0.98"]["migrated_tte_hist"])[:4]  # nothing migrates more than 2 slots early
     nice = ["> 1 slot\nafter", "0–1 slot\nafter", "0–1 slot\nbefore", "1–2 slots\nbefore"]
-    fig, ax = plt.subplots(figsize=(COL, 1.9))
+    fig, ax = plt.subplots(figsize=(COL, 2.1 if NEURIPS else 1.9))
     x = np.arange(len(bins))
     for j, (name, label) in enumerate((("hybrid_td3_g0.98", "hybrid TD3"), ("triage:late", "rule: late"),
                                        ("triage:edge", "rule: edge"))):
@@ -195,7 +202,7 @@ def grid_snapshot():
     env.reset(seed=1000)
     for _ in range(12):
         env.step(policy(env))
-    fig, ax = plt.subplots(figsize=(COL, 2.9))
+    fig, ax = plt.subplots(figsize=(COL, 3.4 if NEURIPS else 2.9))
     draw(env, ax)
     for t in ax.texts:  # zone names on a white patch so vehicles do not hide them
         t.set_fontsize(7.5)
@@ -214,6 +221,11 @@ def grid_snapshot():
 
 
 def main():
+    global OUT, COL, PAGE, NEURIPS
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--style", choices=["ieee", "neurips"], default="ieee")
+    if ap.parse_args().style == "neurips":
+        OUT, COL, PAGE, NEURIPS = OUT / "neurips", 4.2, 5.5, True
     OUT.mkdir(parents=True, exist_ok=True)
     for f in (gamma_reversal, learning_curves, sweeps, grid_llm, behaviour, grid_snapshot):
         f()

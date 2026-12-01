@@ -1,0 +1,534 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{balance}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,decorations.pathreplacing}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../python/results/figures/}{../python/results/grid/}}
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[#1]}}}
+
+\begin{document}
+
+\title{When Does Planning Pay Off? Sequential Service Migration and Resource Allocation in Vehicular Edge Networks}
+
+\author{\IEEEauthorblockN{Dheemanth Joshi (UIN: 637003229) and Vikas Somayajula (UIN: 531000270)}
+\IEEEauthorblockA{CSCE 642: Deep Reinforcement Learning, Texas A\&M University, Fall 2026}\\[2pt]
+\textbf{Code:} \url{https://github.com/dheerj188/Mobile_Edge_Computing} (branch \texttt{csce642-closed-loop}, folder \texttt{python/})\\
+\textbf{Video:} \todo{YouTube URL (unlisted)}
+}
+
+\maketitle
+
+\begin{abstract}
+In our undergraduate capstone, we trained a Deep Deterministic Policy Gradient (DDPG) agent to allocate bandwidth and compute and to migrate services in a vehicular edge network. A simple proportional rule beat it. In this project, we first show why: every state variable of that benchmark was replayed from a file, so the action never affected the next state and the Markov Decision Process (MDP) reduced to a contextual bandit. On that benchmark, the same agent with discount factor $\gamma=0$ scores 597 against 507 for $\gamma=0.98$. We then build a closed-loop environment in which service placement and compute backlog carry over between slots, so a migration costs now and pays off later. In this environment the result reverses. Over 10 seeds, a myopic ($\gamma=0$) agent never learns to migrate (600), while TD3 with $\gamma=0.98$ that chooses only the migrations, with a rule splitting the resources, scores 1188. That is 35 above the best hand-designed rule and 17.5 above a per-slot oracle that optimises each slot with the true simulator. On 100 test episodes, the margins are $+31.1$ $[27.4, 35.0]$ and $+12.4$ $[7.8, 17.2]$ (95\% paired confidence intervals). The agent wins by spreading migrations in time, not by migrating more. It beats the rule in all 7 settings we test and the oracle in 5, and it loses to the oracle under heavy load. Letting the oracle choose the resource split narrows that loss from $-89$ to $-14$. RL that controls everything performs much worse than the rules, and SAC and the capstone's DQN fail. As an extension, we move to a 2D street grid where plain TD3 fails, and show that anchoring TD3 to a policy written by a large language model (LLM) recovers a gain of $+12.6$ over the rule.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Vehicular Edge Computing, Service Migration, Deep Reinforcement Learning, Contextual Bandit, Discount Factor, TD3, Hybrid Control.
+\end{IEEEkeywords}
+
+\section{Introduction}\label{sec:intro}
+Vehicles today run applications such as navigation, perception and infotainment that need compute with a delay of a few hundred milliseconds. Mobile Edge Computing (MEC) places servers next to the Road Side Units (RSUs) so that this compute is close to the vehicle. A vehicle, however, drives away from its server. Its service instance must then either be served from a distance over the backhaul, at a higher delay, or be \emph{migrated} to the next server, which costs downtime and takes capacity from a server that is already serving its own users. Each server must also split its bandwidth resource blocks (BRBs) and compute resource blocks (CRBs) among its users in every slot.
+
+In our capstone~\cite{ours}, we formulated this problem as an MDP and trained a DDPG~\cite{ddpg} agent to make the allocation and migration decisions. When we reproduced that work at the start of this course, we found that a simple proportional rule (BRBs by user count, CRBs by user count times compute need) beat DDPG: a discounted return of 535 against 353 for the final DDPG policy, or 426 at its best evaluation (Table~\ref{tab:diag}). This project started from the question of why.
+
+The answer is that the original problem is not sequential. Every component of the state was replayed from a pre-generated time series, so the action could not change the next state. Such a problem is a contextual bandit~\cite{lattimore2020}, and planning ahead cannot help. We therefore rebuilt the environment so that decisions have consequences, and asked the question the capstone could not answer: \emph{once decisions have consequences, does an agent that plans ahead ($\gamma=0.98$) beat the best myopic policy, and when?}
+
+Our contributions are as follows.
+\begin{enumerate}
+  \item \textbf{Diagnosis.} We show formally and empirically that the capstone benchmark is a contextual bandit. We also identify three implementation problems in the capstone DDPG: a ReLU on the critic output that is dead at 37\% of initialisations, normalised sigmoid action heads, and L2-normalised inputs (Section~\ref{sec:diag}).
+  \item \textbf{A closed-loop MDP.} We build a Gymnasium~\cite{gymnasium} environment in which service placement and compute backlog carry over between slots. A migration has an immediate cost and a delayed benefit (Section~\ref{sec:model}).
+  \item \textbf{A controlled comparison.} We compare TD3~\cite{td3}, SAC~\cite{sac}, PPO~\cite{ppo}, DDPG and the capstone's DQN~\cite{dqn}, each at $\gamma=0.98$ and $\gamma=0$, against hand-designed rules and a per-slot oracle. We use 10 seeds per configuration, 7 settings and paired confidence intervals (Sections~\ref{sec:methods}--\ref{sec:results}).
+  \item \textbf{An explanation.} We show \emph{how} the planning agent wins: it migrates as often as the rules but spreads the migrations around the zone boundary, which keeps the compute queue short (Section~\ref{sec:behaviour}).
+  \item \textbf{An extension.} We extend the corridor to a 2D street grid, where plain TD3 fails, and study an LLM as the policy-improvement step and as a reference for TD3 (Section~\ref{sec:grid}).
+\end{enumerate}
+The remainder of the paper is organised as follows. Section~\ref{sec:related} discusses related work. Section~\ref{sec:diag} diagnoses the capstone benchmark. Section~\ref{sec:model} presents the closed-loop system model, and Section~\ref{sec:methods} the agents and baselines. Section~\ref{sec:setup} describes the simulation setup, and Section~\ref{sec:results} the results. Section~\ref{sec:grid} presents the grid extension. Section~\ref{sec:discussion} discusses the merits and deficiencies of our approach, and Section~\ref{sec:conclusion} concludes the paper.
+
+\section{Related Work}\label{sec:related}
+\subsection{Service migration in vehicular edge networks}
+Yuan et al.~\cite{yuan} jointly optimise routing and service migration to reduce service delay, and Chen et al.~\cite{msm} introduce network-initiated migration, in which the network rather than the vehicle decides when to migrate. Our capstone~\cite{ours} combined network-initiated migration with joint BRB and CRB allocation, trained by DDPG. Peng et al.~\cite{peng2019} use DRL for dynamic migration in vehicular networks. Liu et al.~\cite{smra} combine an LSTM location predictor with a parameterised DQN for joint migration and allocation, and vary $\gamma$ between 0.9 and 0.1. Chen et al.~\cite{srcl} and Yuan et al.~\cite{ldjrs3} sweep the migration cost and the load, but without repeated runs. Hsu et al.~\cite{dhpg} test RL in a closed loop against non-learning rules for task placement and scaling, with 10 training runs. Li et al.~\cite{lidp} use approximate dynamic programming with a periodically recomputed reference schedule, which is close to our per-slot oracle.
+
+In our literature survey, we found no paper that (i) shows that an edge RL benchmark reduces to a contextual bandit, (ii) runs each agent at $\gamma=0$ next to a long-horizon version and a per-slot oracle, or (iii) reports how the gap changes with migration cost and load over several seeds with confidence intervals. This project addresses these three gaps.
+
+\subsection{Reinforcement learning methods (course readings)}
+Our diagnosis rests on the difference between a bandit and an MDP~\cite{sutton2018,lattimore2020}. When the action does not affect the next state, the optimal action maximises the immediate reward, and $\gamma$ only changes the variance of the bootstrapped targets. We use the actor-critic methods covered in the course. DDPG~\cite{ddpg} is a deterministic actor with a Q critic. TD3~\cite{td3} adds clipped double-Q learning, delayed actor updates and target smoothing against overestimation. SAC~\cite{sac,sacapps} adds maximum-entropy exploration with an automatically tuned temperature. PPO~\cite{ppo} uses a clipped surrogate objective with GAE~\cite{gae}. The capstone's migration baseline is a DQN~\cite{dqn}.
+
+Four further ideas from the course appear in our study.
+\begin{itemize}
+  \item Residual policy learning~\cite{residual,johannink2019} learns a correction on top of a fixed controller. We test it on the resource split.
+  \item TD3+BC~\cite{td3bc} adds a behaviour-cloning term to the actor loss. We use it to keep TD3 close to a reference policy.
+  \item Potential-based reward shaping~\cite{ng1999} changes the reward without changing the optimal policy.
+  \item Policy iteration~\cite{sutton2018,bertsekas2019} alternates evaluation and improvement. We let an LLM perform the improvement step, in the spirit of FunSearch~\cite{funsearch}, and let it write shaping potentials as in Eureka~\cite{eureka}.
+\end{itemize}
+Finally, we follow the advice of Henderson et al.~\cite{henderson2018} and Agarwal et al.~\cite{agarwal2021}: we use 10 seeds, report intervals rather than single runs, and compare on common test episodes.
+
+\section{Diagnosis of the Capstone Benchmark}\label{sec:diag}
+The capstone~\cite{ours} defines a state $S_t$ (vehicles per RSU and service, vehicles about to leave, migrations from the previous server and CRBs reserved by the next server), an action $a_t$ (BRB and CRB splits and a migration fraction) and the reward $R_t(s_t,a_t)=\sum_v U_{v,t}$. Here $U$ is the per-user utility of Section~\ref{sec:model}. All state components were replayed from a pre-generated, noised time series. Hence
+\begin{align}
+P(s_{t+1}\mid s_t,a_t) &= P(s_{t+1}\mid s_t) \nonumber\\
+\Rightarrow\; Q^*(s,a) &= r(s,a) + \gamma\,\mathbb{E}\left[V^*(s_{t+1})\mid s\right]. \label{eq:bandit}
+\end{align}
+The second term of eq.~\eqref{eq:bandit} does not depend on $a$, so $\arg\max_a Q^*(s,a)=\arg\max_a r(s,a)$. The problem is a contextual bandit~\cite{lattimore2020}, and a per-slot rule loses nothing by being myopic. With $\gamma=0.98$, bootstrapping only adds variance to the critic's targets.
+
+We tested this on the capstone's arrival-rate-7 benchmark (50 training and 50 test episodes of 40 slots each). We trained the ported capstone DDPG for 500 episodes and 10 seeds per variant. The variants switch on three fixes, one at a time and together: a linear critic output instead of ReLU, softmax action heads instead of sigmoid outputs normalised afterwards, and standardised inputs instead of L2 normalisation. Table~\ref{tab:diag} reports the final score (the mean of the last 5 evaluations), so nothing is selected on the test episodes.
+
+\begin{table}[t]
+\centering
+\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Open-loop capstone benchmark: discounted return on 50 test episodes, mean of 10 seeds [95\% bootstrap CI over seeds]}
+\label{tab:diag}
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Policy} & $\boldsymbol{\gamma=0.98}$ & $\boldsymbol{\gamma=0}$ \\ \hline
+Capstone DDPG (original) & 353.2 [309, 392] & 341.2 [267, 405] \\ \hline
++ linear critic output & 323.7 [257, 380] & -- \\ \hline
++ softmax action heads & 163.4 [110, 234] & -- \\ \hline
++ standardised inputs & 507.3 [500, 515] & \textbf{597.0} [592, 602] \\ \hline
++ linear critic, std.\ inputs & 499.9 [490, 510] & 593.4 [584, 602] \\ \hline
++ all three fixes & 397.4 [383, 412] & 450.8 [418, 480] \\ \hline \hline
+Uniform rule, migrate 50\% & \multicolumn{2}{c|}{434.8} \\ \hline
+Proportional rule, migrate 50\% & \multicolumn{2}{c|}{534.9} \\ \hline
+\end{tabular}
+\end{table}
+
+Three findings follow.
+\begin{enumerate}
+  \item \textbf{The inputs were the main problem.} Standardising the inputs alone takes DDPG from 353 to 507.
+  \item \textbf{$\gamma=0$ wins wherever learning works.} With standardised inputs, $\gamma=0$ scores 597 against 507 for $\gamma=0.98$, and it beats the proportional rule. This is what eq.~\eqref{eq:bandit} predicts.
+  \item \textbf{The original critic is fragile.} Over 1{,}000 fresh initialisations, the critic's ReLU output is zero on every state in 37.1\% of them, so the actor receives no gradient. In the 10-seed runs, 2 of 10 original runs started dead.
+\end{enumerate}
+The softmax heads alone hurt (163), and all three fixes together (397) do worse than standardised inputs alone. We did not investigate this interaction further. In the closed loop, we use softmax heads together with scaled inputs and a linear critic, which work well there (Section~\ref{sec:results}). The diagnosis motivates the rest of the project: \emph{to ask whether planning helps, the action must reach the next state.}
+
+\section{System Model: A Closed-Loop Corridor}\label{sec:model}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.78cm,y=0.8cm,
+  srv/.style={draw,rounded corners=2pt,fill=blue!8,minimum width=1.6cm,minimum height=0.55cm,font=\footnotesize},
+  rsu/.style={draw,fill=gray!15,minimum width=0.42cm,minimum height=0.3cm,font=\scriptsize,inner sep=1pt},
+  >={Stealth[length=1.6mm]}]
+  \draw[thick] (0,0) -- (10,0);
+  \draw[dashed] (5,-0.55) -- (5,1.15);
+  \foreach \i in {1,...,10} { \node[rsu] (r\i) at (\i-0.5,0.55) {\i}; }
+  \node[srv] (A) at (2.5,1.8) {Server A (agent)};
+  \node[srv] (B) at (7.5,1.8) {Server B (rule)};
+  \foreach \i in {1,...,5} { \draw[gray] (A.south) -- (r\i.north); }
+  \foreach \i in {6,...,10} { \draw[gray] (B.south) -- (r\i.north); }
+  \draw[<->,thick,blue!60!black] (A.east) -- node[above,font=\scriptsize]{backhaul $+\beta$} (B.west);
+  \draw[->,thick,red!70!black] (A.north) to[bend left=18] node[above,font=\scriptsize]{migrate: $c_m$ + one slot down} (B.north);
+  \node[font=\scriptsize] at (0.3,-0.35) {0 km};
+  \node[font=\scriptsize] at (9.6,-0.35) {10 km};
+  \draw[->,thick] (7.0,-0.75) -- node[below,font=\scriptsize,align=center]{one-way traffic, 24--40 km/h\\slot = 1.5 min} (9.4,-0.75);
+  \node[font=\scriptsize] at (5,-0.85) {zone edge, 5 km};
+\end{tikzpicture}
+\caption{The closed-loop corridor. Server A is controlled by the agent. Server B follows a fixed rule and carries its own background load.}
+\label{fig:corridor}
+\end{figure}
+
+We keep the capstone's radio, compute and utility models and change what carries over between slots. Fig.~\ref{fig:corridor} shows the system model. Vehicles drive a 10\,km one-way road. Server A (RSUs 1--5) is controlled by the agent, and server B (RSUs 6--10) follows a fixed rule. Table~\ref{tab:notation} lists the notation.
+
+\begin{table}[t]
+\centering
+\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Notation}
+\label{tab:notation}
+\begin{tabularx}{\columnwidth}{|c|X|}
+\hline
+\textbf{Notation} & \textbf{Description} \\ \hline
+$\mathcal{J}_A,\mathcal{J}_B$ & RSUs of server A (1--5) and B (6--10) \\ \hline
+$\mathcal{K}$ & Services $\{1,2,3\}$: upload $L_k=(4,6,8)$\,Mb, compute $C_k=(0.5,0.6,0.8)$\,Gcycles \\ \hline
+$n_{j,k,t}$ & Vehicles under RSU $j$ running service $k$ \\ \hline
+$h_v\in\{A,B\}$ & Server hosting vehicle $v$'s service instance \\ \hline
+$b_{j,k}$, $c_k$ & BRB share of RSU $j$ and CRB share of A given to service $k$ \\ \hline
+$m_k\in[0,1]$ & Fraction of service-$k$ migration candidates moved to B \\ \hline
+$q_k$ & Compute backlog (queued tasks) of service $k$ on A \\ \hline
+$c_m,c_q,\beta$ & Cost per migration, cost per queued task, backhaul delay \\ \hline
+$\tau,\tau_{\max}$ & Delay target 0.35\,s and limit 0.5\,s \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Why the problem is sequential}
+Three mechanisms carry decisions forward in time.
+\begin{enumerate}
+  \item \textbf{Placement.} A vehicle's service instance stays on its host until it is migrated. A vehicle in B's zone that is still served by A pays the backhaul delay $\beta$ and keeps using A's CRBs. An instance migrated before its vehicle crosses pays $\beta$ until the crossing.
+  \item \textbf{Migration downtime.} A migrating instance gets no service in that slot, costs $c_m$, and uses B's CRBs from the next slot. The cost is immediate and the benefit comes later.
+  \item \textbf{Backlog.} A task that gets no CRB is queued, and queued tasks are served first in the next slot: $q_k' = \min\left(q_{\max}, \max(0, q_k + u_k - \mathrm{CRB}_k)\right)$. Here $u_k$ is the number of A's users of service $k$ and $\mathrm{CRB}_k$ the CRBs given to it.
+\end{enumerate}
+A myopic agent sees only the cost of a migration. This is the property that the capstone benchmark lacked.
+
+\subsection{State, action, transition and reward}
+\textbf{State $s_t$ (43 values).}
+\begin{itemize}
+  \item vehicles per RSU and service in both zones (30);
+  \item instances hosted per server and service (6);
+  \item backlog per service (3);
+  \item A's instances whose vehicles leave within 1 and within 2 slots (2);
+  \item B's free CRBs (1);
+  \item the time of the episode (1).
+\end{itemize}
+Each value is divided by a fixed typical size. We do not L2-normalise, because that removes the total load from the observation.
+
+\textbf{Action $a_t$ (21 values).} A BRB split over the 3 services for each of A's 5 RSUs (5 simplexes), a CRB split (1 simplex) and one migration fraction $m_k$ per service. The candidates of service $k$ are A's instances whose vehicle is less than 2 slots from the zone edge or already across it. The $\mathrm{round}(m_k\cdot|\text{candidates}|)$ most overdue candidates are migrated.
+
+\textbf{Transition.} Vehicle arrivals are Poisson, and speeds follow a normal distribution truncated to 24--40\,km/h, as in the capstone. Both are exogenous. Host placement and backlog follow from the action as described above. Server B splits its BRBs in proportion to users times data size, and finds its best CRB split by exhaustive search. B also carries its own background load, an AR(1) process around 20 CRBs.
+
+\textbf{Reward.} The reward is the sum of all users' utilities, minus the migration and backlog costs:
+\begin{align}
+r_t &= \sum_{v} U(d_{v,t}) - c_m M_t - c_q\sum_{k} q_{k,t+1}, \label{eq:reward}\\
+U(d) &= \begin{cases} 1 & d<\tau\\ \dfrac{\tau_{\max}-d}{\tau_{\max}-\tau} & \tau\le d\le\tau_{\max}\\ 0 & d>\tau_{\max}\end{cases}
+\end{align}
+where $M_t$ is the number of migrations, and the delay $d_{v,t}$ is upload time plus compute time, plus $\beta$ when the vehicle is served remotely. The upload rate uses the capstone's path-loss model. With $c_m=c_q=0$, no migrations and nobody on B, eq.~\eqref{eq:reward} equals the capstone reward exactly, and a unit test checks this. An episode lasts 40 slots of 1.5 minutes. The objective is the discounted return $\mathbb{E}[\sum_{t=0}^{39}0.98^t r_t]$.
+
+Table~\ref{tab:params} lists the environment parameters, and Table~\ref{tab:hyper} later lists the agents' hyperparameters. Following the course instructions, each table also states how each value was arrived at.
+
+\begin{table}[t]
+\centering
+\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Environment parameters and how we chose them}
+\label{tab:params}
+\begin{tabularx}{\columnwidth}{|p{2.6cm}|c|X|}
+\hline
+\textbf{Parameter} & \textbf{Value} & \textbf{How chosen} \\ \hline
+Speeds, services, BRB/CRB counts, $\tau$, radio model & as in~\cite{ours} & Unchanged from the capstone \\ \hline
+Arrival rate (vehicles/slot) & 5 & Matches the capstone benchmark's load: 31 vehicles under A against 30.6 in the capstone data; measured once \\ \hline
+Migration cost $c_m$ & 0.5 (main) & Feasibility sweep over $\{0, 0.2, 0.5, 1\}$. The gap between the myopic oracle and the oracle with a migration rule grew from 4\% at 0 to 72\% at 0.5; 0.2 and 1.0 kept as sweeps \\ \hline
+Backhaul delay $\beta$ & 0.1\,s & Set once by hand; 0.05 and 0.2 swept \\ \hline
+Backlog cost $c_q$, buffer $q_{\max}$ & 0.02, 60 & Set once by hand, not tuned \\ \hline
+Migration window & 2 slots & Set once by hand, not tuned \\ \hline
+B's load AR(1): mean, s.d., $\rho$ & 20, 6, 0.8 CRBs & Set once by hand, not tuned \\ \hline
+Loads swept & 3.5, 6.5 & Match the loads of the capstone's series 5 and 9 \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Agents and Baselines}\label{sec:methods}
+\subsection{RL agents}
+All agents are our own PyTorch~\cite{pytorch} implementations, written from the original papers.
+\begin{itemize}
+  \item \textbf{TD3}~\cite{td3}: two critics, delayed actor updates and target smoothing. The actor's output passes through a softmax for each split and a sigmoid for each migration fraction. Exploration adds Gaussian noise to the logits.
+  \item \textbf{DDPG}~\cite{ddpg}: the same networks with one critic, no delay and no smoothing (``DDPG fixed''), plus the original capstone DDPG ported unchanged.
+  \item \textbf{SAC}~\cite{sac,sacapps}: a Gaussian policy over the logits, with the temperature tuned to a target entropy of $-\dim(a)$.
+  \item \textbf{PPO}~\cite{ppo}: a Dirichlet distribution for each split and a Beta distribution for each migration fraction, with GAE~\cite{gae}.
+  \item \textbf{DQN}~\cite{dqn}: the capstone's per-user migrate/stay network, with resources shared equally.
+\end{itemize}
+Every agent is trained at $\gamma=0.98$ and at $\gamma=0$. The $\gamma=0$ version is the myopic learner, and the pair isolates the value of planning ahead.
+
+\subsection{Control structures}
+We use three control structures.
+\begin{enumerate}
+  \item \textbf{Full control:} the agent outputs all 21 action values.
+  \item \textbf{Hybrid control:} the agent outputs only the 3 migration fractions, and the \emph{triage} rule (described next) splits the resources given those migrations. This came out of our early results, in which full-control TD3 learned the migration timing but split the resources worse than a simple rule. Hybrid control lets RL do what it is good at, and any difference between a hybrid agent and the rule comes from migration alone.
+  \item \textbf{Hybrid with optimised split:} as hybrid control, but the per-slot oracle below chooses the split given the agent's migrations.
+\end{enumerate}
+
+\subsection{Baselines}
+\textbf{Rules.} A rule pairs a split with a migration rule.
+\begin{itemize}
+  \item Splits: \emph{uniform}; \emph{proportional} (the capstone heuristic); and \emph{triage}, which splits BRBs by users times data size and finds the best CRB split for the slot by exhaustive search.
+  \item Migration rules: \emph{edge} migrates an instance in the slot before its vehicle crosses into B's zone. \emph{late} migrates it in the first slot after the crossing.
+\end{itemize}
+Note that triage is already a myopic optimiser for compute.
+
+\textbf{Per-slot oracle.} CMA-ES~\cite{cmatutorial,pycma} maximises $r(s_t,a)$ for one slot at a time using the true simulator (population 48, 40 iterations). It is the best \emph{myopic} policy, not an upper bound. When it also chooses the migrations (``myopic oracle''), it rarely migrates (0.88 migrations per slot against 4.86 for the rules) and scores only 681, because within one slot a migration is pure cost. We therefore also report the oracle with the late migration rule (``oracle:late''), the strongest baseline we found.
+
+\section{Simulation Setup}\label{sec:setup}
+Each RL run trains for 1{,}500 episodes (60{,}000 steps) and is evaluated every 100 episodes on 20 fixed test episodes (seeds 1000--1019). Every agent and baseline sees the same 20 test episodes, and training episodes use disjoint seeds. We report the \emph{final} policy of each run, never the best checkpoint. Each configuration has 10 training seeds.
+
+We use two statistics.
+\begin{enumerate}
+  \item A 95\% bootstrap confidence interval over the 10 seed means~\cite{efron1993}.
+  \item For differences, a \emph{paired} 95\% bootstrap CI over test episodes. A policy's return on an episode is the mean over its 10 seeds, minus the baseline's return on the same episode, resampled 10{,}000 times.
+\end{enumerate}
+Pairing removes the large variation between episodes, since some hours simply have more traffic. For the main setting, we also re-evaluated every policy on 100 episodes (seeds 1000--1099). The 80 new episodes were never used for any decision.
+
+We ran 450 training runs on one laptop CPU. A TD3 run takes about 6 minutes, and a run with the optimised split takes about 80 minutes, because of the CMA-ES call in every slot.
+
+\begin{table}[t]
+\centering
+\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Agent hyperparameters and how we chose them}
+\label{tab:hyper}
+\begin{tabularx}{\columnwidth}{|p{2.6cm}|c|X|}
+\hline
+\textbf{Parameter} & \textbf{Value} & \textbf{How chosen} \\ \hline
+Hidden layers (actor, critics) & 2 $\times$ 256, ReLU & Defaults of~\cite{td3,sac}; not tuned \\ \hline
+Adam learning rate & $3\times10^{-4}$ & Default of~\cite{td3,sac}; not tuned \\ \hline
+Batch, buffer, soft update $\tau$ & 256, $2\times10^5$, 0.005 & Defaults of~\cite{td3,sac}; not tuned \\ \hline
+TD3 policy delay, target noise (clip) & 2, 0.2 (0.5) & Defaults of~\cite{td3}; not tuned \\ \hline
+Exploration noise on logits & $\sigma=0.5$ & Set once; not tuned \\ \hline
+Reward scale & 0.05 & Set once, so that per-slot rewards of 30--45 become about 1.5--2.3; not tuned \\ \hline
+Random warm-up steps & 2{,}000 & Set once; not tuned \\ \hline
+PPO rollout, epochs, minibatch & 2048, 10, 256 & Common defaults~\cite{ppo}; not tuned \\ \hline
+PPO clip, GAE $\lambda$, entropy coef. & 0.2, 0.95, 0.001 & Defaults~\cite{ppo,gae}; entropy set once \\ \hline
+Episodes per run & 1{,}500 & Fixed for every run; the best agents' curves flatten well before (Fig.~\ref{fig:curves}) \\ \hline
+Oracle CMA-ES population, iterations & 48, 40 & Set once; about 50\,ms per slot \\ \hline
+Seeds, test episodes & 10, 20 (and 100) & From the proposal \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Results and Discussions}\label{sec:results}
+\subsection{The $\gamma$ reversal: planning matters once the loop is closed}
+Fig.~\ref{fig:gamma} puts the two benchmarks side by side. In the open-loop benchmark, the myopic agent is better (597 vs.\ 507). In the closed-loop corridor, it is far worse: hybrid TD3 with $\gamma=0$ scores 599.6 on all 10 seeds, because it learns never to migrate, while the same agent with $\gamma=0.98$ scores 1187.9. Under $\gamma=0$, a migration appears as a pure cost ($c_m$ plus one slot of downtime). Its benefit (lower delay and no load on A in later slots) appears only through the discounted future. This is the clearest evidence that the new environment is sequential and that discounting is what allows the agent to use that.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{gamma_reversal.pdf}
+\caption{The $\gamma$ reversal. (a) On the capstone's open-loop benchmark (DDPG with standardised inputs, 50 test episodes), $\gamma=0$ beats $\gamma=0.98$. (b) In our closed-loop corridor (hybrid TD3, 20 test episodes), the myopic agent never migrates and scores about half as much. Bars: mean of 10 seeds; whiskers: 95\% bootstrap CI over seeds.}
+\label{fig:gamma}
+\end{figure}
+
+\subsection{Comparison of algorithms}
+Table~\ref{tab:algos} compares all agents in the main setting ($c_m=0.5$, load 5), and Fig.~\ref{fig:curves} shows the learning curves at $\gamma=0.98$.
+
+\begin{table}[t]
+\centering
+\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Main setting: discounted return on 20 test episodes, mean of 10 seeds [95\% CI over seeds]. Best rule: triage:late 1152.6; oracle:late 1170.4}
+\label{tab:algos}
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Agent} & $\boldsymbol{\gamma=0.98}$ & $\boldsymbol{\gamma=0}$ \\ \hline
+\multicolumn{3}{|l|}{\emph{Full control (21 action values)}} \\ \hline
+Capstone DDPG (ported) & 714.5 [580, 829] & 435.1 [298, 590] \\ \hline
+DDPG, fixed & 971.7 [963, 982] & 597.1 [569, 647] \\ \hline
+TD3 & 992.8 [988, 998] & 593.2 [570, 632] \\ \hline
+SAC & 455.1 [371, 548] & 562.7 [422, 688] \\ \hline
+PPO (Dirichlet) & 962.3 [957, 967] & 992.1 [976, 1007] \\ \hline
+\multicolumn{3}{|l|}{\emph{Hybrid control (3 migration fractions, triage split)}} \\ \hline
+TD3 & \textbf{1187.9} [1186, 1189] & 599.6 (all seeds) \\ \hline
+SAC & 836.8 [750, 903] & 734.6 [639, 840] \\ \hline
+PPO (Beta) & 1177.7 [1174, 1181] & 1000.1 [983, 1016] \\ \hline
+TD3, optimised split in training & \textbf{1193.3} [1191, 1196] & -- \\ \hline
+\multicolumn{3}{|l|}{\emph{Capstone per-user DQN migration, equal shares}} \\ \hline
+DQN & 177.8 (all seeds) & -- \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{learning_curves.pdf}
+\caption{Learning curves in the main setting at $\gamma=0.98$: return on the 20 test episodes, mean of 10 seeds with 95\% CI. Solid lines are hybrid agents, dashed lines full-control agents. The hybrid TD3 and PPO agents pass both reference lines; every full-control agent stays below the best rule.}
+\label{fig:curves}
+\end{figure*}
+
+We draw the following observations from Table~\ref{tab:algos}.
+\begin{itemize}
+  \item \textbf{Structure matters more than the algorithm.} Every full-control agent stays about 160 points or more below the best rule. With the split delegated to the triage rule, TD3 and PPO both pass it. Learning 18 simplex outputs that a short myopic search already does well wastes the agent's capacity.
+  \item \textbf{TD3 is the most reliable learner.} Its 10 hybrid seeds lie between 1182.8 and 1192.1. PPO is close behind, and its seeds vary more.
+  \item \textbf{SAC fails here.} Both its full and hybrid versions vary widely across seeds, and some hybrid seeds collapse to never migrating (599.6). We did not tune its temperature target, so this is a weak negative result.
+  \item \textbf{$\gamma=0$ helps PPO under full control} (992 vs.\ 962). Most of that agent's return comes from the split, which is myopic by nature. Under hybrid control, where only migration is learned, $\gamma=0.98$ wins for every algorithm.
+  \item \textbf{The capstone DQN collapses.} All 10 seeds converge to the same poor policy (177.8). Its per-user reward and 4 input features leave out the shared queue, which may explain this; we did not investigate further.
+  \item \textbf{The capstone DDPG improves in the closed loop} (714 vs.\ 435 at $\gamma=0$), but it varies widely across seeds, likely because of its fragile critic (Section~\ref{sec:diag}).
+\end{itemize}
+
+\subsection{Headline comparison on 100 test episodes}\label{sec:headline}
+Table~\ref{tab:headline} re-evaluates the main policies on 100 episodes, 80 of them never used before. All scores moved by at most 7 points from the 20-episode values, and the ranking is unchanged. Hybrid TD3 beats the best rule by $+31.1$ and the oracle by $+12.4$. Both intervals exclude zero. Giving the agent's migrations to the oracle's split raises the margin over the oracle to $+20.1$.
+
+\begin{table*}[t]
+\centering
+\footnotesize\setlength{\tabcolsep}{5pt}
+\caption{Main setting, 100 test episodes: return and paired differences [95\% CI]}
+\label{tab:headline}
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Policy} & \textbf{Return} & \textbf{vs.\ triage:late} & \textbf{vs.\ oracle:late} \\ \hline
+uniform:edge & 951.3 & $-200.0$ [$-207.7$, $-192.5$] & $-218.7$ \\ \hline
+proportional:edge & 1089.4 & $-61.8$ [$-65.7$, $-57.8$] & $-80.6$ \\ \hline
+triage:edge & 1132.7 & $-18.6$ [$-23.5$, $-13.4$] & $-37.4$ \\ \hline
+triage:late (best rule) & 1151.3 & -- & $-18.7$ [$-23.0$, $-14.3$] \\ \hline
+oracle:late & 1170.0 & $+18.7$ [14.3, 23.1] & -- \\ \hline
+Full TD3, $\gamma=0.98$ & 992.9 & $-158.4$ & $-177.1$ \\ \hline
+Hybrid TD3, $\gamma=0$ & 596.7 & $-554.6$ & $-573.3$ \\ \hline
+Hybrid PPO, $\gamma=0.98$ & 1172.5 & $+21.2$ [17.4, 25.1] & $+2.5$ [$-2.1$, 7.3] \\ \hline
+\textbf{Hybrid TD3, $\gamma=0.98$} & \textbf{1182.4} & $\mathbf{+31.1}$ [27.4, 35.0] & $\mathbf{+12.4}$ [7.8, 17.2] \\ \hline
+Hybrid TD3 + optimised split & 1190.1 & $+38.9$ [34.7, 43.2] & $+20.1$ [16.0, 24.4] \\ \hline
+TD3 trained with optimised split & 1189.7 & $+38.5$ [34.2, 42.7] & $+19.7$ [15.7, 23.9] \\ \hline
+\end{tabular}
+\end{table*}
+
+\subsection{How the planning agent wins}\label{sec:behaviour}
+The hybrid agent and triage:late use the same split rule, so the whole difference comes from migration. We replayed both on the 20 test episodes and logged every slot (Table~\ref{tab:behaviour} and Fig.~\ref{fig:behaviour}).
+
+\begin{table}[t]
+\centering
+\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Where the reward comes from: per-slot means over 20 test episodes}
+\label{tab:behaviour}
+\begin{tabular}{|l|c|c|c|}
+\hline
+ & \textbf{Hybrid TD3} & \textbf{triage:late} & \textbf{triage:edge} \\ \hline
+Reward per slot & \textbf{42.83} & 41.54 & 41.10 \\ \hline
+Utility & 45.29 & 44.17 & 43.61 \\ \hline
+Migration cost & 2.45 & 2.43 & 2.49 \\ \hline
+Backlog cost & 0.01 & 0.20 & 0.03 \\ \hline
+Migrations per slot & 4.90 & 4.86 & 4.97 \\ \hline
+Queued tasks & 0.7 & 9.8 & 1.3 \\ \hline
+Users served remotely & 2.6 & 0 & 0 \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{behaviour.pdf}
+\caption{When migrations happen, relative to the vehicle's crossing into B's zone (main setting, 20 test episodes). Each rule always migrates at one point in time; the agent spreads its migrations over about three slots.}
+\label{fig:behaviour}
+\end{figure}
+
+The agent migrates as often as the rules (4.90 vs.\ 4.86 per slot), so it does not win by migrating more. It wins on \emph{timing}. The late rule moves every instance in the same slot just after the crossing. Those instances spend their last slot on A, A's compute is then oversubscribed, and a queue of about 10 tasks builds up. The agent instead spreads its migrations:
+\begin{itemize}
+  \item 23\% are 1--2 slots before the crossing;
+  \item 34\% are in the slot just before it;
+  \item 25\% are in the slot just after it;
+  \item 18\% are more than one slot after it.
+\end{itemize}
+This keeps the queue near zero (0.7). The early migrations pay some backhaul delay (2.6 users served remotely per slot), but the utility gain outweighs it (+1.1 per slot). The agent also moves slightly earlier when A is heavily loaded (61\% of its migrations happen before the crossing, against 51\% otherwise). It does not, however, react to B's free capacity. The policy is a smooth version of ``migrate around the edge'', which no single threshold rule can express, because a rule migrates every instance at the same point.
+
+\subsection{Seven settings and generalisation}
+Fig.~\ref{fig:sweeps} shows the paired differences in all 7 settings. Hybrid TD3 beats the best rule in every setting, and the oracle in 5 of them. It is tied with the oracle when the backhaul is slow (0.2\,s: $-1.7$ [$-9.7$, 5.9]), and it loses under heavy load (6.5 vehicles per slot: $-89.1$ [$-108.9$, $-69.1$]). The margin over the rule barely changes with $c_m$ ($+35$, $+35$, $+34$ at $c_m=0.2$, 0.5, 1.0), so the advantage does not depend on the price of a migration. It does shrink under light load ($+11$ at 3.5), where migrations matter less.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{sweeps.pdf}
+\caption{Hybrid TD3 minus the best rule (a) and minus oracle:late (b), with 95\% paired CIs over 20 test episodes, in all 7 settings. The orange points are the agent trained with the optimised split, run in the two settings where it was tested.}
+\label{fig:sweeps}
+\end{figure*}
+
+The proposal planned to train at one load and test at the others. We extended this to all settings: the main-setting policies, without retraining, score within $-8.0$ to $+3.9$ of policies trained in each setting. The learned migration timing transfers across migration costs, loads and backhaul delays.
+
+\subsection{Closing the heavy-load gap}
+Under heavy load, the triage split itself is the weak part. Even the triage rule loses 126 points to the oracle there, against 18 in the main setting. We therefore tried two fixes.
+\begin{enumerate}
+  \item \textbf{No retraining:} keep the trained agent's migrations and let the oracle choose the split.
+  \item \textbf{Retraining:} train TD3 with the oracle's split inside the loop.
+\end{enumerate}
+Table~\ref{tab:oraclesplit} shows that the optimised split helps in every setting, by $+1$ to $+7$ where triage was already good and by $+55$ under heavy load. Retraining adds another $+20$ under heavy load, presumably because the agent then learns migrations that suit the better split. That cuts the loss to the oracle from $-89.1$ to $-13.7$ [$-22.4$, $-5.3$]. The interval still excludes zero, so this remains the one setting where the oracle wins. Under heavy load, the agent leaves about 5 instances per slot on A after their vehicles have left, where the oracle leaves none. We read this as a learned but wrong trade-off between backhaul delay and B's compute.
+
+\begin{table*}[t]
+\centering
+\footnotesize\setlength{\tabcolsep}{5pt}
+\caption{RL migration with the oracle's split: return on 20 test episodes (mean of 10 seeds)}
+\label{tab:oraclesplit}
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+\textbf{Setting} & \textbf{Best rule} & \textbf{Oracle:late} & \textbf{Hybrid TD3} & \textbf{+ opt. split} & \textbf{Trained w/ opt.} \\ \hline
+Main & 1152.6 & 1170.4 & 1187.9 & \textbf{1195.0} & 1193.3 \\ \hline
+$c_m=0.2$ & 1192.6 & 1210.5 & 1227.8 & \textbf{1234.1} & -- \\ \hline
+$c_m=1.0$ & 1085.7 & 1103.6 & 1119.3 & \textbf{1124.3} & -- \\ \hline
+Load 3.5 & 1053.2 & 1053.7 & 1064.4 & \textbf{1065.3} & -- \\ \hline
+Load 6.5 & 972.2 & \textbf{1098.1} & 1009.0 & 1064.5 & 1084.4 \\ \hline
+Backhaul 0.05\,s & 1152.6 & 1170.4 & 1196.4 & \textbf{1202.8} & -- \\ \hline
+Backhaul 0.2\,s & 1152.6 & 1170.4 & 1168.7 & \textbf{1175.9} & -- \\ \hline
+\end{tabular}
+\end{table*}
+
+\subsection{What did not work}\label{sec:negative}
+We report four further attempts that failed, all at 10 seeds.
+\begin{itemize}
+  \item \textbf{Full control} loses 160 points to the rule (Table~\ref{tab:algos}).
+  \item \textbf{Residual control on the split.} Following~\cite{residual,johannink2019}, the agent outputs a multiplicative correction to each triage share, and a zero correction reproduces triage exactly. It trains from scratch to 1073.3 in the main setting ($-79$ vs.\ the rule). Its only win is heavy load (1056.7, $+48$ over hybrid TD3), which pointed us to the split as the weak part. Our first version had a floor on each share. It lost 96 points even at zero correction, because it gave shares to services with no users, so we removed the floor.
+  \item \textbf{Fine-tuning a residual actor from the hybrid.} The actor starts at exactly the hybrid's 1188. It collapses to about 730 once its critic-guided updates begin, even after 16{,}000 critic-only updates, and it ends at 977.
+  \item \textbf{Fine-tuning with a TD3+BC term}~\cite{td3bc} that keeps the actor near its starting policy ($\alpha=2.5$, the paper's default, and $\alpha=0.25$). It ends at 1055 and 1100, still below the starting point.
+\end{itemize}
+The common lesson is that the critic's gradient with respect to the 18 split values is unreliable, even when the starting policy is good. Learning to time migrations, a 3-dimensional problem with clear delayed effects, works. Learning a high-dimensional split that a myopic search already solves does not.
+
+\section{Extension: 2D Grid and LLM-Guided RL}\label{sec:grid}
+\subsection{The grid}
+The corridor has only one way out, so the only question is \emph{when} to migrate. To ask \emph{where}, we built a plus-shaped grid of five 5\,km $\times$ 5\,km zones (Fig.~\ref{fig:grid}). Server A sits in the centre, and the neighbours N, E, S and W follow fixed rules. Vehicles follow strict movement constraints:
+\begin{itemize}
+  \item one-way streets with alternating directions;
+  \item turns only at intersections, and no U-turns;
+  \item a fixed destination for each trip, reached along a shortest route;
+  \item a road capacity of 3 vehicles per block, with vehicles waiting when the next block is full;
+  \item a maximum trip time.
+\end{itemize}
+The agent controls one migration fraction per (direction, service) pair, 12 in all. It predicts a vehicle's exit from its heading, so an early migration can go to the wrong neighbour. We calibrated the arrival rate (6 trips per slot), the block capacity and the neighbours' loads by measurement, to match the corridor's load of 31 vehicles under A and to block 5\% of intersection crossings.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{grid_snapshot.pdf}
+\caption{One slot of the 2D grid (slot 12 of a test episode, triage:edge policy). Arrows give street directions, crosses the exit gates, and dotted lines the RSU cells. Vehicles are coloured by the server that hosts their service; a square marks a vehicle waiting at a full block, and a ring one served remotely.}
+\label{fig:grid}
+\end{figure}
+
+At $c_m=0.5$ the grid shows a large planning gap. The myopic oracle scores 862 against 1275 for the oracle with the edge rule. Unlike the corridor, migrating \emph{before} the edge is best here (triage:edge 1267 vs.\ triage:late 1182). Plain TD3, however, fails: it scores 1208, which is $-59.0$ [$-68.0$, $-50.4$] below the rule over 10 seeds. Hybrid TD3 drifts below the rule even when it starts from the rule's behaviour, and adding per-group candidate counts to the observation did not help. We therefore concluded that the failure is a learning problem, not a missing input.
+
+\subsection{An LLM as the policy-improvement step}
+Policy iteration alternates evaluation and improvement~\cite{sutton2018}. We kept the evaluation exact and let an LLM (Claude Opus~5.5, through the Anthropic API) perform the improvement, similar to FunSearch~\cite{funsearch}. In each of 8 rounds:
+\begin{enumerate}
+  \item The LLM writes 4 short Python policies. Each maps the observation to a migration threshold per group.
+  \item Each policy is scored by its discounted return on 12 training episodes.
+  \item The LLM is shown the scores and the code of the best policies so far.
+\end{enumerate}
+The written code is checked for disallowed constructs and runs in separate worker processes. The test episodes are used once, at the end. The best policy beats the grid rule by $+19.1$ [14.2, 24.2] and wins in 100\% of the test episodes. In the corridor, it scores 1188.9, level with hybrid TD3 (1187.9). Each search cost under \$1. When we score policies on one-slot rewards instead (the analogue of $\gamma=0$), the search fails badly ($-212.0$). The same reversal as in Fig.~\ref{fig:gamma} therefore appears with a different learner.
+
+\subsection{LLM-guided TD3}
+Finally, we used the LLM's policy to help TD3. With the TD3+BC loss~\cite{td3bc}, $\alpha=2.5$, TD3 starts from a reference policy and stays near it. We also let the LLM write potential functions for shaping~\cite{ng1999}, selected Eureka-style~\cite{eureka} by short TD3 runs. Fig.~\ref{fig:gridllm} shows the results over 10 seeds:
+\begin{itemize}
+  \item TD3 anchored to the LLM policy scores 1279.7. That is $+12.6$ [6.6, 19.1] over the rule, with all seeds between 1277.6 and 1283.0.
+  \item TD3 anchored to the rule stays just below the rule ($-5.6$).
+  \item Shaping alone does not help (1218.5), and the reward search found nothing beyond noise.
+\end{itemize}
+The LLM policy alone, however, is still the best (1285.3). TD3 anchored to it loses 5.5 [3.6, 7.5]. On the grid, the LLM is a better policy-improvement step than gradient-based TD3, and anchoring mainly protects TD3 from drifting.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{grid_llm.pdf}
+\caption{2D grid at $c_m=0.5$: TD3 variants (blue, mean of 10 seeds with 95\% CI) against fixed policies (gray), on 20 test episodes. Note that the axis starts at 1190.}
+\label{fig:gridllm}
+\end{figure}
+
+\section{Merits and Deficiencies}\label{sec:discussion}
+\subsection{Merits}
+\begin{itemize}
+  \item \textbf{A clear answer to a well-posed question.} With the loop closed, planning pays off. The myopic agent never migrates, and the planning agent beats both the best rule and the best myopic policy in most settings, with paired CIs, 10 seeds and 100 test episodes.
+  \item \textbf{Strong baselines.} The best rule (triage:late) is itself a myopic optimiser of compute, and the per-slot oracle optimises each slot with the true simulator. Beating it requires planning, not better optimisation.
+  \item \textbf{Mechanism, not just scores.} The behaviour analysis shows \emph{what} the agent learned, and the residual and heavy-load experiments show \emph{where} RL is weak.
+  \item \textbf{Reproducibility.} Every number in this paper comes from saved per-episode returns. The environment is unit-tested against the capstone reward, and the code is available at the link at the top of this paper.
+\end{itemize}
+
+\subsection{Deficiencies and limitations}
+\begin{itemize}
+  \item \textbf{The oracle is not an upper bound.} We do not know the optimal return, so we cannot say how close RL is to it. A rollout or MPC planner~\cite{bertsekas2019} would be a stronger reference.
+  \item \textbf{RL needs a hand-designed structure to win.} Full-control agents lose to the rules, and the winning agent relies on the triage rule (or the oracle) for 18 of its 21 action values. The result is ``RL for migration timing'', not ``RL for everything''.
+  \item \textbf{Heavy load.} The oracle still wins at load 6.5 by 13.7.
+  \item \textbf{Design decisions were informed by the test episodes.} The main setting and the hybrid structure were chosen after looking at results on the 20 test episodes. The 80 fresh episodes in Table~\ref{tab:headline} agree to within 7 points, but a fully held-out validation split would have been cleaner.
+  \item \textbf{Untuned hyperparameters.} We used published defaults (Table~\ref{tab:hyper}). SAC's failure in particular may be a tuning problem.
+  \item \textbf{One simulator.} Server B's rule, its background load, the backlog model and the single-agent view are our own design choices. The stretch goals of the proposal (multi-agent control, constraints, partial observability) were not attempted. We chose the grid and LLM extensions instead.
+  \item \textbf{The grid.} Plain TD3 fails there, and the best grid result comes from the LLM, which uses an external model and a small API budget.
+\end{itemize}
+
+\section{Conclusion and Future Work}\label{sec:conclusion}
+In this paper, we revisited our capstone's DDPG resource allocator. We showed that its benchmark was a contextual bandit, so a discount factor of 0.98 could only add noise, and a myopic agent indeed wins there. We then built a closed-loop corridor in which migrations and the compute backlog carry over. There the result reverses: the myopic agent never migrates, while TD3 with $\gamma=0.98$ that chooses only the migrations beats the best rule by 31 and a per-slot oracle by 12 on 100 test episodes. It wins by spreading migrations around the zone boundary. Its advantage holds across migration costs and backhaul delays and transfers between settings. It disappears under heavy load, where a better resource split narrows the loss to the oracle from 89 to 14. On a 2D street grid, an LLM used as the policy-improvement step beats plain TD3 and also serves as a good reference for it. Future work includes a rollout planner as a stronger reference, multi-agent control of all servers, and learning the split jointly with the migrations through a structured action head.
+
+\section*{Code and External Sources}
+\begin{itemize}
+  \item \textbf{Our own prior work.} The system model, radio and utility model, open-loop time series, the original DDPG and DQN (Julia/Flux) and the per-user DQN baseline come from our capstone~\cite{ours}, co-written with Gautham Bolar and Sai Pranay Chennamsetti under Vamsi Krishna Tumuluru. We ported this code to Python and verified the port against the Julia code.
+  \item \textbf{New code for this course.} Everything else was written for this project: the closed-loop corridor and grid environments, the baselines and oracle, the TD3, SAC, PPO and DDPG agents, hybrid and residual control, the LLM search, all experiment scripts and the 92 unit tests.
+  \item \textbf{Libraries used, not copied.} PyTorch~\cite{pytorch}, NumPy, SciPy, Gymnasium~\cite{gymnasium}, pycma~\cite{pycma} for CMA-ES, Matplotlib, pytest, and the Anthropic Python SDK for the LLM calls. No RL library code was used.
+\end{itemize}
+
+\section*{AI Usage Statement}
+This project was directed by us. We posed the research question and the diagnosis, and we chose each experiment and extension as the results came in. This included:
+\begin{itemize}
+  \item the 2D street grid and its movement constraints;
+  \item questioning whether RL beats the rules, which led to hybrid control;
+  \item the diagnosis of the grid failure;
+  \item the LLM as a policy-improvement step, and evolving the reward with it;
+  \item the stretch goal, and the final experiments on the optimised split and 100 test episodes.
+\end{itemize}
+We used an AI assistant, Claude (Anthropic), to implement these plans to our specifications. It wrote the new code listed above, ran the experiments, and drafted the figures and the text of this report. We reviewed the results and the text and take full responsibility for them. This differs from our proposal, which said that we would write the new code ourselves; we state the change here openly.
+
+\section*{Team Roles}
+\todo{To be written individually and privately by each team member before submission, as the instructions require.}
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{IEEEabrv,references}
+
+\end{document}
