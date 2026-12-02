@@ -115,7 +115,7 @@ def learning_curves():
 def sweeps():
     rows = json.loads(Path("results/proposal/rl_vs_baselines.json").read_text())
     policies = ["hybrid_td3_g0.98", "oraclesplit_td3_g0.98"]  # the second exists for main and arrival 6.5 only
-    labels = {"hybrid_td3_g0.98": "hybrid TD3 (triage split)", "oraclesplit_td3_g0.98": "TD3 trained with the optimised split"}
+    labels = {"hybrid_td3_g0.98": "hybrid TD3 (triage split)", "oraclesplit_td3_g0.98": "TD3 trained with the optimized split"}
     names = {"main (c_mig 0.5)": "main ($c_m$ 0.5, load 5)", "c_mig 0.2": "$c_m$ 0.2", "c_mig 1.0": "$c_m$ 1.0",
              "arrival 3.5": "load 3.5", "arrival 6.5": "load 6.5", "backhaul 0.05": "backhaul 0.05 s",
              "backhaul 0.2": "backhaul 0.2 s"}
