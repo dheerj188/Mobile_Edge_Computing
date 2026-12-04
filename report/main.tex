@@ -44,7 +44,7 @@
 \end{center}
 
 \begin{abstract}
-Service migration and resource allocation at the edge are sequential decisions: a migration made now costs downtime, and its benefit arrives only in later time slots. In our undergraduate capstone, we trained a Deep Deterministic Policy Gradient (DDPG) agent to allocate bandwidth and compute resources and to migrate services in a vehicular edge network, and a simple proportional rule outperformed it. In this paper, we first show why. Every state variable of that benchmark was replayed from a pre-generated time series, so the action never affected the next state and the Markov Decision Process (MDP) reduced to a contextual bandit. On that benchmark, the same agent with discount factor $\gamma=0$ scores 597 against 507 for $\gamma=0.98$. We then build a closed-loop environment in which service placement and compute backlog carry over between slots. In this environment the result reverses. A myopic ($\gamma=0$) agent never learns to migrate and scores 600, whereas a Twin Delayed DDPG (TD3) agent with $\gamma=0.98$ that decides only the migrations, with a rule splitting the resources, scores 1188 over 10 seeds. On 100 test episodes, it outperforms the best hand-designed rule by $+31.1$ $[27.4, 35.0]$ and a per-slot oracle, which optimizes each slot with the true simulator, by $+12.4$ $[7.8, 17.2]$ (95\% paired confidence intervals). The agent wins by spreading its migrations in time, not by migrating more. It outperforms the rule in all 7 settings we test and the oracle in 5 of them, and it loses to the oracle under heavy load, where a better resource split narrows the loss from $-89$ to $-14$. Agents that control every action perform far worse than the rules. As an extension, we move to a 2D street grid where plain TD3 fails, and we show that anchoring TD3 to a policy written by a large language model (LLM) recovers a gain of $+12.6$ over the rule.
+Service migration and resource allocation at the edge are sequential decisions: a migration made now costs downtime, and its benefit arrives only in later time slots, so only an agent that plans ahead has a reason to migrate. In our undergraduate capstone, we trained a Deep Deterministic Policy Gradient (DDPG) agent to allocate bandwidth and compute resources and to migrate services in a vehicular edge network, and a simple proportional rule outperformed it. In this paper, we first show why. Every state variable of that benchmark was replayed from a pre-generated time series, so the action never affected the next state and the Markov Decision Process (MDP) reduced to a contextual bandit, in which planning has nothing to gain. On that benchmark, the same agent with discount factor $\gamma=0$ scores 597 against 507 for $\gamma=0.98$. We then rebuild the formulation step by step, keeping the capstone's radio, compute and utility models. The state now records where each service instance is hosted and the compute backlog, the agent's migrations and compute split change them, and the reward charges a migration in the slot in which it is made while its benefit arrives in later slots. In this closed-loop environment the result reverses. A myopic ($\gamma=0$) agent never learns to migrate and scores 600, whereas a Twin Delayed DDPG (TD3) agent with $\gamma=0.98$ that decides only the migrations, with a rule splitting the resources, scores 1188 over 10 seeds. On 100 test episodes, it outperforms the best hand-designed rule by $+31.1$ $[27.4, 35.0]$ and a per-slot oracle, which optimizes each slot with the true simulator, by $+12.4$ $[7.8, 17.2]$ (95\% paired confidence intervals). The agent wins by spreading its migrations in time, not by migrating more. It outperforms the rule in all 7 settings we test and the oracle in 5 of them, and it loses to the oracle under heavy load, where a better resource split narrows the loss from $-89$ to $-14$. Agents that control every action perform far worse than the rules. As an extension, we move to a 2D street grid where plain TD3 fails, and we show that anchoring TD3 to a policy written by a large language model (LLM) recovers a gain of $+12.6$ over the rule.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
@@ -52,17 +52,17 @@ Modern vehicles run applications such as navigation, perception and infotainment
 
 In our capstone~\cite{ours}, we formulated this problem as an MDP and trained a DDPG~\cite{ddpg} agent to take the allocation and migration decisions. When we reproduced that work at the start of this course, we found that a simple proportional rule, which allocates BRBs by the number of users and CRBs by the number of users times their compute requirement, outperformed DDPG. The rule achieves a discounted return of 535, against 353 for the final DDPG policy, or 426 at its best evaluation (Table~\ref{tab:diag}). This project started from the question of why this happens.
 
-The answer is that the original problem is not sequential. Every component of the state was replayed from a pre-generated time series, so the action could not change the next state. Such a problem is a contextual bandit~\cite{lattimore2020}, and planning ahead cannot help. We therefore rebuilt the environment so that decisions have consequences, and we asked the question that the capstone could not answer: \emph{once decisions have consequences, does an agent that plans ahead ($\gamma=0.98$) outperform the best myopic policy, and under which conditions?}
+The answer is that the original problem is not sequential. Every component of the state was replayed from a pre-generated time series, so the action could not change the next state. Such a problem is a contextual bandit~\cite{lattimore2020}, and planning ahead cannot help. We therefore rebuilt the formulation, step by step, so that a decision taken now changes what the agent faces later: where each service instance is hosted, how long the compute queue is and how much capacity the next server has left. In the rebuilt problem, a myopic agent sees only the cost of a migration and never its benefit, so it stops migrating altogether. This lets us ask the question that the capstone could not answer: \emph{once decisions have consequences, does an agent that plans ahead ($\gamma=0.98$) outperform the best myopic policy, and under which conditions?}
 
 The contributions of this paper are as follows.
 \begin{enumerate}
   \item We show, both formally and empirically, that the capstone benchmark is a contextual bandit. We also identify three implementation problems in the capstone DDPG: a ReLU on the critic output that is dead at 37\% of initializations, normalized sigmoid action heads, and L2-normalized inputs (Section~\ref{sec:diag}).
-  \item We build a closed-loop Gymnasium~\cite{gymnasium} environment in which service placement and compute backlog carry over between slots, so that a migration has an immediate cost and a delayed benefit (Section~\ref{sec:model}).
+  \item We rebuild the capstone formulation into a sequential MDP, step by step, as a closed-loop Gymnasium~\cite{gymnasium} environment. Service placement and compute backlog become state variables driven by the action, so that a migration has an immediate cost and a delayed benefit, and we show why a myopic agent cannot make this trade-off (Section~\ref{sec:model}).
   \item We compare TD3~\cite{td3}, Soft Actor-Critic (SAC)~\cite{sac}, Proximal Policy Optimization (PPO)~\cite{ppo}, DDPG and the capstone's Deep Q-Network (DQN)~\cite{dqn}, each at $\gamma=0.98$ and $\gamma=0$, against hand-designed rules and a per-slot oracle, with 10 seeds per configuration, 7 settings and paired confidence intervals (Sections~\ref{sec:methods}--\ref{sec:results}).
   \item We explain \emph{how} the planning agent wins: it migrates as often as the rules, but it spreads its migrations around the zone boundary, which keeps the compute queue short (Section~\ref{sec:behaviour}).
   \item We extend the corridor to a 2D street grid, where plain TD3 fails, and study an LLM as the policy-improvement step and as a reference policy for TD3 (Section~\ref{sec:grid}).
 \end{enumerate}
-The remainder of the paper is organized as follows. Section~\ref{sec:related} discusses related work. Section~\ref{sec:diag} diagnoses the capstone benchmark. Section~\ref{sec:model} presents the closed-loop system model, and Section~\ref{sec:methods} describes the agents and baselines. Section~\ref{sec:setup} describes the simulation setup, and Section~\ref{sec:results} discusses the results. Section~\ref{sec:grid} presents the grid extension. Section~\ref{sec:discussion} discusses the merits and deficiencies of our approach, and Section~\ref{sec:conclusion} concludes the paper.
+The remainder of the paper is organized as follows. Section~\ref{sec:related} discusses related work. Section~\ref{sec:diag} diagnoses why the capstone benchmark did not need planning. Section~\ref{sec:model} rebuilds it into a sequential MDP, and Section~\ref{sec:methods} describes the agents and baselines. Section~\ref{sec:setup} describes the simulation setup, and Section~\ref{sec:results} discusses the results. Section~\ref{sec:grid} presents the grid extension. Section~\ref{sec:discussion} discusses the merits and deficiencies of our approach, and Section~\ref{sec:conclusion} concludes the paper.
 
 \section{Related Work}\label{sec:related}
 \subsection{Service migration in vehicular edge networks}
@@ -75,13 +75,23 @@ Our diagnosis rests on the difference between a bandit and an MDP~\cite{sutton20
 
 Four further ideas from the course appear in our study. Residual policy learning~\cite{residual,johannink2019} learns a correction on top of a fixed controller, and we test it on the resource split. TD3+BC~\cite{td3bc} adds a behavior-cloning term to the actor loss, and we use it to keep TD3 close to a reference policy. Potential-based reward shaping~\cite{ng1999} changes the reward without changing the optimal policy. Finally, policy iteration~\cite{sutton2018,bertsekas2019} alternates policy evaluation and policy improvement. We let an LLM perform the improvement step, in the spirit of FunSearch~\cite{funsearch}, and let it write shaping potentials in the spirit of Eureka~\cite{eureka}, which evolves reward functions with an LLM. Throughout the study, we follow the advice of Henderson et al.~\cite{henderson2018} and Agarwal et al.~\cite{agarwal2021}: we use 10 seeds, report intervals rather than single runs, and compare all policies on common test episodes.
 
-\section{Diagnosis of the Capstone Benchmark}\label{sec:diag}
-The capstone~\cite{ours} defines a state $S_t$ (the vehicles per RSU and service, the vehicles about to leave, the migrations from the previous server and the CRBs reserved by the next server), an action $a_t$ (the BRB and CRB splits and a migration fraction) and a reward $R_t(s_t,a_t)=\sum_v U_{v,t}$, where $U$ is the per-user utility defined in Section~\ref{sec:model}. All components of the state were replayed from a pre-generated time series with added forecast noise. In the capstone, we noted that the process ``does not have a state transition equation''~\cite{ours} and called it model-free. In hindsight, this is the root of the problem. Since the next state does not depend on the action,
+\section{Diagnosis: Why the Capstone Benchmark Did Not Need Planning}\label{sec:diag}
+We first restate the formulation of the capstone~\cite{ours} in its own notation. The state observed by edge server $i$ at time index $t$ is
+\begin{align}
+S_t = \left[\left\lbrace V_{j,k,t}\right\rbrace_{j\in\mathcal{J}_i,\,k\in\mathcal{K}},\; W_t,\; X_{i-1,t},\; Y_{i+1,t}\right], \label{eq:capstate}
+\end{align}
+where $V_{j,k,t}$ is the number of vehicles under RSU $j$ running service $k$, $W_t$ is the number of vehicles about to leave the server's coverage, $X_{i-1,t}$ is the number of migrations arriving from the previous server, and $Y_{i+1,t}$ is the number of CRBs reserved by the next server. The action
+\begin{align}
+a_t = \left[\left\lbrace b_{j,k,t}\right\rbrace_{j\in\mathcal{J}_i,\,k\in\mathcal{K}},\; \left\lbrace c_{k,t}\right\rbrace_{k\in\mathcal{K}},\; y_{i,t},\; x_{i,t}\right] \label{eq:capaction}
+\end{align}
+splits the BRBs of each RSU and the CRBs of the server among the services, reserves $y_{i,t}$ CRBs for incoming migrations, and migrates $x_{i,t}$ vehicles to the next server. The reward is the sum of the per-user utilities, $R_t(s_t,a_t)=\sum_v U_{v,t}$, where $U$ is the utility function of Eq.~\eqref{eq:utility}. The compute delay of a service-$k$ user is $C_k\big/\left(c_{k,t}/(\sum_{j}V_{j,k,t}-x_{i,k,t})\right)$, so a migration enters the reward only by reducing the number of users who share the server's CRBs.
+
+Two properties of this formulation remove any reason to plan. First, every component of $S_t$ was replayed from a pre-generated time series with added forecast noise. The next state is the next row of that series, whatever the agent does; in the capstone, we noted that the process ``does not have a state transition equation''~\cite{ours} and called it model-free. Second, a migration acts only within the slot in which it is taken: it lightens the server's load immediately, at no cost, and it leaves no trace in the following slots. Formally, since the next state does not depend on the action,
 \begin{align}
 P(s_{t+1}\mid s_t,a_t) &= P(s_{t+1}\mid s_t) \nonumber\\
 \Rightarrow\; Q^*(s,a) &= r(s,a) + \gamma\,\mathbb{E}\left[V^*(s_{t+1})\mid s\right]. \label{eq:bandit}
 \end{align}
-The second term of Eq.~\eqref{eq:bandit} does not depend on $a$, and hence $\arg\max_a Q^*(s,a)=\arg\max_a r(s,a)$. The problem is therefore a contextual bandit~\cite{lattimore2020}, and a per-slot rule loses nothing by being myopic. With $\gamma=0.98$, bootstrapping only adds variance to the critic's targets.
+The second term of Eq.~\eqref{eq:bandit} does not depend on $a$, and hence $\arg\max_a Q^*(s,a)=\arg\max_a r(s,a)$. The problem is therefore a contextual bandit~\cite{lattimore2020}, and a per-slot rule loses nothing by being myopic. With $\gamma=0.98$, the agent is asked to plan in a problem where planning has nothing to gain, and bootstrapping only adds variance to the critic's targets.
 
 We tested this prediction on the capstone's arrival-rate-7 benchmark, which has 50 training and 50 test episodes of 40 slots each. We trained the ported capstone DDPG for 500 episodes with 10 seeds per variant. The variants switch on three fixes, one at a time and together: a linear critic output instead of a ReLU, softmax action heads instead of sigmoid outputs normalized afterwards, and standardized inputs instead of L2 normalization. Table~\ref{tab:diag} reports the final score of each run (the mean of its last 5 evaluations), so that nothing is selected on the test episodes.
 
@@ -108,7 +118,7 @@ Three findings follow from Table~\ref{tab:diag}. First, the inputs were the main
 
 The softmax heads alone hurt (163), and all three fixes together (397) perform worse than standardized inputs alone. We did not investigate this interaction further. In the closed loop, we use softmax heads together with scaled inputs and a linear critic, which work well there (Section~\ref{sec:results}). The diagnosis motivates the rest of the project: \emph{to ask whether planning helps, the action must reach the next state.}
 
-\section{System Model: A Closed-Loop Corridor}\label{sec:model}
+\section{System Model: From a Bandit to a Sequential MDP}\label{sec:model}
 
 \begin{figure}[t]
 \centering
@@ -134,7 +144,7 @@ The softmax heads alone hurt (163), and all three fixes together (397) perform w
 \label{fig:corridor}
 \end{figure}
 
-We keep the radio, compute and utility models of the capstone and change what carries over between slots. Figure~\ref{fig:corridor} shows the system model. Vehicles drive along a 10\,km one-way road. Server A, which manages RSUs 1--5, is controlled by the agent, and server B, which manages RSUs 6--10, follows a fixed rule. Table~\ref{tab:notation} provides the notation used in our model.
+Our goal in this section is to build an environment in which the agent \emph{must} plan, while changing as little of the capstone as possible. We keep its radio, compute and utility models, its traffic model and its three services, and we change only what carries over between slots. We proceed in steps. We first identify what a decision should carry into the future, and we then rebuild the environment, the state, the action, the transition and the reward around it. Table~\ref{tab:notation} provides the notation used in our model.
 
 \begin{table}[t]
 \centering
@@ -152,45 +162,79 @@ $W^{(1)}_t, W^{(2)}_t$ & Number of A's instances whose vehicles leave A's zone w
 $F^B_t$ & Number of free CRBs on server B \\
 $b_{j,k,t}$, $c_{k,t}$ & Share of RSU $j$'s BRBs and share of A's CRBs given to service $k$ \\
 $m_{k,t}\in[0,1]$ & Fraction of the service-$k$ migration candidates moved to B \\
+$M_{k,t}$, $M_t$ & Number of service-$k$ migrations in slot $t$, and their total \\
 $q_{k,t}$ & Compute backlog (queued tasks) of service $k$ on A \\
+$u_{k,t}$ & Number of A's users of service $k$ that are not migrating in slot $t$ \\
 $c_m,c_q,\beta$ & Cost per migration, cost per queued task, backhaul delay \\
 $\tau,\tau_{\max}$ & Service delay threshold (0.35\,s) and maximum service delay threshold (0.5\,s) \\ \bottomrule
 \end{tabularx}
 \end{table}
 
-\subsection{Why the problem is sequential}
-Three mechanisms carry the decisions of one slot into the following slots.
+\subsection{Step 1: What should a decision carry into the future?}
+In a real edge network, three consequences of a decision outlast the slot in which it is taken.
 \begin{enumerate}
-  \item \textbf{Placement.} A vehicle's service instance stays on its host until it is migrated. A vehicle in B's zone whose instance is still on A pays the backhaul delay $\beta$ and keeps using A's CRBs. Conversely, an instance migrated before its vehicle crosses the zone edge pays $\beta$ until the crossing.
-  \item \textbf{Migration downtime.} A migrating instance receives no service in that slot, costs $c_m$, and uses B's CRBs from the next slot onwards. The cost is immediate, and the benefit comes later.
-  \item \textbf{Backlog.} A task that receives no CRB is queued, and queued tasks are served first in the next slot,
-  \begin{align}
-  q_{k,t+1} = \min\left(q_{\max}, \max\left(0,\; q_{k,t} + u_{k,t} - \mathrm{CRB}_{k,t}\right)\right), \label{eq:backlog}
-  \end{align}
-  where $u_{k,t}$ is the number of A's users of service $k$ and $\mathrm{CRB}_{k,t}$ is the number of CRBs given to them.
+  \item \textbf{Placement.} A vehicle's service instance stays on its host until it is migrated. A vehicle that has driven into B's zone while its instance is still on A pays the backhaul delay $\beta$ and keeps using A's CRBs. Conversely, an instance migrated before its vehicle crosses the zone edge pays $\beta$ until the crossing.
+  \item \textbf{Migration downtime.} A migrating instance receives no service in that slot and costs $c_m$, and it is served by B only from the next slot onwards. The cost is paid now, and the benefit arrives later.
+  \item \textbf{Backlog.} A task that is not served is queued, and the queue is served first in the next slot, so a poor compute split today takes capacity away from tomorrow's users.
 \end{enumerate}
-A myopic agent sees only the cost of a migration and never its benefit. This is precisely the property that the capstone benchmark lacked.
+In the capstone, none of the three existed. We make each of them a state variable that the simulator updates from the action, instead of a column of a pre-generated file. Together they give a migration what it lacked in the capstone: a cost now and a benefit later.
 
-\subsection{State, action, transition and reward}
+\subsection{Step 2: A live corridor with two servers}
+Figure~\ref{fig:corridor} shows the system model. Vehicles drive along a 10\,km one-way road. Server A, which manages RSUs 1--5, is controlled by the agent, and server B, which manages RSUs 6--10, follows a fixed rule. Traffic stays exogenous, as in the capstone: vehicles arrive according to a Poisson process, and their speeds are sampled from a Normal distribution truncated to 24--40\,km/h. The difference is that the traffic is now simulated live, and that every vehicle carries a service instance with a host. A new vehicle's instance starts on A and stays there until the agent migrates it.
+
+Server B is given a fixed rule because it faces no migration decision. Its vehicles leave the road rather than move on to another server, so its only task is the per-slot resource split, a myopic problem that a rule already handles well. B splits its BRBs in proportion to its users times their data size, finds its best CRB split by exhaustive search, and carries its own background load, an AR(1) process around 20 CRBs. Keeping B fixed also makes the environment stationary, so that any gain can be attributed to A's planning; letting both servers learn is the multi-agent setting that we leave for future work.
+
+\subsection{Step 3: The state now records the consequences of past actions}
 The state $S_t$ observed by server A at time index $t$ is defined as the vector
 \begin{align}
 S_t = \left[\left\lbrace n_{j,k,t}\right\rbrace_{j\in\mathcal{J}_A\cup\mathcal{J}_B,\,k\in\mathcal{K}},\; \left\lbrace H_{i,k,t}\right\rbrace_{i\in\{A,B\},\,k\in\mathcal{K}},\; \left\lbrace q_{k,t}\right\rbrace_{k\in\mathcal{K}},\; W^{(1)}_t,\; W^{(2)}_t,\; F^B_t,\; t/T\right],
 \end{align}
-which has $30+6+3+2+1+1=43$ components. Each component is divided by a fixed typical size. Unlike the capstone, we do not L2-normalize the state, because L2 normalization removes the total load from the observation. The action vector $a_t$ is defined as
+which has $30+6+3+2+1+1=43$ components. Table~\ref{tab:statemap} compares it with the capstone state of Eq.~\eqref{eq:capstate}. The essential change is in the last column: in the capstone, every component came from a file, whereas now the host counts and the backlog are driven by the agent's own past actions, and so, in part, are the departures and B's free capacity. The time feature $t/T$ is included because the episode has a finite horizon, so the value of a migration depends on how many slots remain. The components $X_{i-1,t}$ and $y_{i,t}$ of the capstone are dropped, because the corridor has no upstream server. Each component is divided by a fixed typical size. Unlike the capstone, we do not L2-normalize the state, because L2 normalization removes the total load from the observation.
+
+\begin{table}[t]
+\centering
+\small
+\caption{From the capstone state (Eq.~\ref{eq:capstate}) to the closed-loop state}
+\label{tab:statemap}
+\begin{tabularx}{\linewidth}{p{2.6cm}Xp{3.2cm}}
+ \toprule
+\textbf{Capstone} & \textbf{Closed loop (size)} & \textbf{Changed by} \\ \midrule
+$V_{j,k,t}$, A's RSUs, from file & $n_{j,k,t}$ under the RSUs of A \emph{and} B (30) & Traffic (exogenous) \\
+$W_t$, from file & $W^{(1)}_t,W^{(2)}_t$: A's instances leaving within 1 or 2 slots, from the vehicles' positions (2) & Traffic and past migrations \\
+$X_{i-1,t}$, from file & Dropped: no upstream server & -- \\
+-- & $H_{i,k,t}$: instances hosted on A and on B (6) & \textbf{Past migrations} \\
+-- & $q_{k,t}$: compute backlog (3) & \textbf{Past CRB splits} \\
+$Y_{i+1,t}$, from file & $F^B_t$: free CRBs on B (1) & B's rule, B's load and \textbf{past migrations} \\
+-- & $t/T$: time in the episode (1) & Clock \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Step 4: The action keeps the splits and turns migration into a timing decision}
+The action vector $a_t$ is defined as
 \begin{align}
 a_t = \left[\left\lbrace b_{j,k,t}\right\rbrace_{j\in\mathcal{J}_A,\,k\in\mathcal{K}},\; \left\lbrace c_{k,t}\right\rbrace_{k\in\mathcal{K}},\; \left\lbrace m_{k,t}\right\rbrace_{k\in\mathcal{K}}\right],
 \end{align}
-which has $15+3+3=21$ components: a BRB split over the 3 services for each of A's 5 RSUs, a CRB split, and one migration fraction per service. The migration candidates of service $k$ are A's instances whose vehicle is less than 2 slots from the zone edge or already across it, and the $\mathrm{round}(m_{k,t}\cdot|\text{candidates}|)$ most overdue candidates are migrated.
+which has $15+3+3=21$ components. The BRB split $b_{j,k,t}$ for each of A's 5 RSUs and the CRB split $c_{k,t}$ are kept from the capstone of Eq.~\eqref{eq:capaction}, but each split is now produced by a softmax instead of sigmoid outputs normalized afterwards. The number of migrations $x_{i,t}$ becomes a migration fraction $m_{k,t}$ for each service. The migration candidates of service $k$ are A's instances whose vehicle is less than 2 slots from the zone edge or already across it, and the $M_{k,t}=\mathrm{round}(m_{k,t}\cdot|\text{candidates}|)$ most overdue candidates are migrated. The reservation $y_{i,t}$ is dropped together with the upstream server. Because a candidate can be migrated up to two slots early, late, or not at all, the fraction $m_{k,t}$ is a decision about \emph{when} to migrate, and its effect depends on the slots that follow.
 
-Unlike the capstone, the process now has a state transition. Vehicle arrivals follow a Poisson process, and vehicle speeds are sampled from a Normal distribution truncated to 24--40\,km/h, as in the capstone; both are exogenous. The host placement and the backlog follow from the action as described above. Server B splits its BRBs in proportion to its users times their data size and finds its best CRB split by exhaustive search. B also carries its own background load, an AR(1) process around 20 CRBs.
+\subsection{Step 5: The process now has a transition}
+Unlike the capstone, the next state now depends on the action, $s_{t+1}=f(s_t,a_t,\xi_t)$, where $\xi_t$ denotes the exogenous arrivals and speeds. The host counts follow the migrations,
+\begin{align}
+H_{A,k,t+1} = H_{A,k,t} - M_{k,t} - E_{A,k,t} + N_{k,t}, \qquad H_{B,k,t+1} = H_{B,k,t} + M_{k,t} - E_{B,k,t}, \label{eq:hosts}
+\end{align}
+where $N_{k,t}$ is the number of new vehicles of service $k$ and $E_{i,k,t}$ is the number of server-$i$ instances whose vehicle leaves the road. For the backlog, each user submits one task per slot and one CRB processes one task. A's CRBs for service $k$ first clear the queued tasks. The remaining CRBs are shared equally among the current users if each of them can receive at least one; otherwise they still process as many of the current tasks as they can, but too late for any of them to earn utility. The tasks that receive no CRB are queued, up to a buffer of $q_{\max}=60$ tasks per service:
+\begin{align}
+q_{k,t+1} = \min\left(q_{\max},\, \max\left(0,\; q_{k,t} + u_{k,t} - \mathrm{CRB}_{k,t}\right)\right), \label{eq:backlog}
+\end{align}
+where $\mathrm{CRB}_{k,t}$ is the number of A's CRBs given to service $k$. Finally, $F^B_{t+1}$ follows from B's rule, B's background load and the instances that A has migrated to B.
 
+\subsection{Step 6: The reward prices a migration now and pays it back later}
 The reward emitted by the process for a given pair $\langle s_t,a_t\rangle$ is the sum of the utilities of all users, minus the migration and backlog costs,
 \begin{align}
 r_t(s_t,a_t) &= \sum_{v} U_{v,t} - c_m M_t - c_q\sum_{k} q_{k,t+1}, \label{eq:reward}\\
-\intertext{where $M_t$ is the number of migrations in slot $t$ and $U_{v,t}$ is the utility function of the capstone,}
+\intertext{where $U_{v,t}$ is the utility function of the capstone,}
 U_{v,t} &= \begin{cases} 1 & \text{if } D_{v,t}<\tau\\[2pt] \dfrac{\tau_{\max}-D_{v,t}}{\tau_{\max}-\tau} & \text{if } \tau\le D_{v,t}\le\tau_{\max}\\[6pt] 0 & \text{if } D_{v,t}>\tau_{\max}. \end{cases} \label{eq:utility}
 \end{align}
-Here $D_{v,t}$ is the service delay of vehicle $v$, given by the transmission delay plus the compute delay of~\cite{ours}, plus $\beta$ when the vehicle is served remotely. The transmission delay uses the capstone's path-loss model. With $c_m=c_q=0$, no migrations and no users on B, Eq.~\eqref{eq:reward} equals the capstone reward exactly, and a unit test verifies this.
+Here $D_{v,t}$ is the service delay of vehicle $v$, given by the transmission delay plus the compute delay of~\cite{ours}, plus $\beta$ when the vehicle is served remotely. The transmission delay uses the capstone's path-loss model, and a migrating instance earns no utility in its slot. With $c_m=c_q=0$, no migrations and no users on B, Eq.~\eqref{eq:reward} equals the capstone reward exactly, and a unit test verifies this. We therefore extend the capstone's reward rather than replace it.
 
 With these pieces in place, the goal is to find the policy $\pi^*$ that maximizes the expected discounted return over an episode of $T=40$ slots of 1.5 minutes each,
 \begin{align}
@@ -198,6 +242,24 @@ With these pieces in place, the goal is to find the policy $\pi^*$ that maximize
 \text{subject to}\;& \textstyle\sum_{k} b_{j,k,t}=1 \;\;\forall j\in\mathcal{J}_A, \qquad \sum_{k} c_{k,t}=1, \qquad 0\le m_{k,t}\le 1 \;\;\forall k, \nonumber
 \end{align}
 where $\gamma=0.98$ for all reported returns. The constraints require each RSU's BRB shares and A's CRB shares to form a split, and each migration fraction to lie between none and all of the candidates.
+
+\subsection{Why the agent must plan}\label{sec:whyplan}
+Consider a vehicle whose instance is on A and which will cross into B's zone in the next slot. Table~\ref{tab:plan} lists what each choice costs in the current slot and what it changes in the slots that follow.
+
+\begin{table}[t]
+\centering
+\small
+\caption{One migration decision, seen from the current slot and from the slots that follow}
+\label{tab:plan}
+\begin{tabularx}{\linewidth}{p{2.4cm}XX}
+ \toprule
+\textbf{Decision} & \textbf{Current slot} & \textbf{Following slots} \\ \midrule
+Migrate now & Pays $c_m$; the vehicle earns no utility (downtime), although its CRBs go to A's other users & Served locally by B; A's CRBs are freed for the remaining users, so A's queue stays short \\
+Wait & No cost & Pays $\beta$ in every slot after the crossing; keeps using A's CRBs, so A's other tasks queue; the migration and its downtime are still to come \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+A myopic agent compares only the middle column. There, migrating is almost always worse: its cost is certain, and most of its benefit lies outside the slot. The myopic oracle of Section~\ref{sec:methods}, which optimizes each slot exactly, migrates only 0.88 instances per slot, against 4.86 for the migration rules, and a myopic ($\gamma=0$) TD3 agent never learns to migrate at all. Migration itself is not useless: when it is free ($c_m=0$), the same myopic oracle migrates 4.3 instances per slot. It stops because the price is paid in the current slot and the benefit is not. An agent that plans compares the whole rows, and it can also choose \emph{when} to migrate each instance, so that the downtime of many migrations does not fall into the same slot. This is precisely the trade-off that the capstone benchmark lacked, and it is what our main question tests. Before training any agent, we checked that the trade-off is large enough to matter: at $c_m=0.5$, the same per-slot optimizer combined with a simple migration rule earns 72\% more than the best myopic policy that we could construct, against 4\% more at $c_m=0$ (Table~\ref{tab:params}). We therefore use $c_m=0.5$ as our main setting.
 
 Table~\ref{tab:params} lists the environment parameters, and Table~\ref{tab:hyper} later lists the hyperparameters of the agents. As the course instructions require, each table also states how each value was arrived at.
 
@@ -490,7 +552,7 @@ Our study also has several limitations. First, the oracle is not an upper bound.
 Fourth, some design decisions were informed by the test episodes. The main setting and the hybrid structure were chosen after looking at results on the 20 test episodes. The 80 fresh episodes in Table~\ref{tab:headline} agree to within 7 points, but a fully held-out validation split would have been cleaner. Fifth, we used published default hyperparameters without tuning (Table~\ref{tab:hyper}), and SAC's failure in particular may be a tuning problem. Sixth, we study a single simulator. Server B's rule, its background load, the backlog model and the single-agent view are our own design choices. The stretch goals of the proposal (multi-agent control, constraints and partial observability) were not attempted; we chose the grid and LLM extensions instead. Finally, plain TD3 fails on the grid, and the best grid result comes from the LLM, which relies on an external model and a small API budget.
 
 \section{Conclusion and Future Work}\label{sec:conclusion}
-In this paper, we revisited the DDPG resource allocator of our capstone. We showed that its benchmark was a contextual bandit, in which a discount factor of 0.98 can only add noise, and indeed a myopic agent wins there. We then built a closed-loop corridor in which migrations and the compute backlog carry over between slots. In this environment the result reverses: the myopic agent never migrates, whereas TD3 with $\gamma=0.98$ that chooses only the migrations outperforms the best rule by 31 and a per-slot oracle by 12 on 100 test episodes. It wins by spreading its migrations around the zone boundary, which lowers the share of vehicles that miss their delay limit from 21.2\% to 18.8\%. Its advantage holds across migration costs and backhaul delays and transfers between settings, but it disappears under heavy load, where a better resource split narrows the loss to the oracle from 89 to 14. On a 2D street grid, an LLM used as the policy-improvement step outperforms plain TD3 and also serves as a good reference policy for it. In future work, we aim to add a rollout planner as a stronger reference and to extend the problem to multi-agent control of all servers. The study can further be extended to learn the split jointly with the migrations through a structured action head.
+In this paper, we revisited the DDPG resource allocator of our capstone. We showed that its benchmark was a contextual bandit, in which a discount factor of 0.98 can only add noise, and indeed a myopic agent wins there. We then rebuilt the formulation step by step into a sequential MDP, in which service placement and the compute backlog carry over between slots, so that a migration costs now and pays back later. In this environment the result reverses, and planning becomes crucial: the myopic agent never migrates, whereas TD3 with $\gamma=0.98$ that chooses only the migrations outperforms the best rule by 31 and a per-slot oracle by 12 on 100 test episodes. It wins by spreading its migrations around the zone boundary, which lowers the share of vehicles that miss their delay limit from 21.2\% to 18.8\%. Its advantage holds across migration costs and backhaul delays and transfers between settings, but it disappears under heavy load, where a better resource split narrows the loss to the oracle from 89 to 14. On a 2D street grid, an LLM used as the policy-improvement step outperforms plain TD3 and also serves as a good reference policy for it. In future work, we aim to add a rollout planner as a stronger reference and to extend the problem to multi-agent control of all servers. The study can further be extended to learn the split jointly with the migrations through a structured action head.
 
 \section*{Code and External Sources}
 The system model, the radio and utility models, the open-loop time series, the original DDPG and DQN (in Julia/Flux) and the per-user DQN baseline come from our capstone~\cite{ours}, co-written with Gautham Bolar and Sai Pranay Chennamsetti under the guidance of Vamsi Krishna Tumuluru. We ported this code to Python and verified the port against the Julia code. Everything else was written for this project: the closed-loop corridor and grid environments, the baselines and the oracle, the TD3, SAC, PPO and DDPG agents, hybrid and residual control, the LLM search, all experiment scripts and the 92 unit tests. We used the following libraries without copying any of their code: PyTorch~\cite{pytorch}, NumPy, SciPy, Gymnasium~\cite{gymnasium}, pycma~\cite{pycma} for CMA-ES, Matplotlib, pytest, and the Anthropic Python SDK for the LLM calls. No RL library code was used.
